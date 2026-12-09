@@ -1,0 +1,30 @@
+# Gabarito do --benchmark-ia --vagas: faixa de nota esperada para 20 vagas reais das fixtures
+# (linkedin_*.eml), com um perfil de analista de segurança / AppSec / pentest / engenheiro de
+# software, júnior ou pleno, em qualquer modalidade (o PERFIL_EXEMPLO_VAGAS do benchmark).
+# Meta da etapa 9.3: pelo menos 17 de 20 dentro da faixa.
+
+# Cargo da área do perfil, nível compatível
+"4497343566": [8, 10]   # ANALISTA DE SEGURANCA DA INFORMACAO JR – Fundação Butantan
+"4493862131": [8, 10]   # Analista de Cibersegurança Júnior – Claranet Brasil
+"4486287901": [8, 10]   # Analista de Segurança Júnior – NTT DATA
+"4488214923": [8, 10]   # Cyber Security Analyst – Red Team (Pleno) – Hotmart
+"4499463500": [8, 10]   # Offensive Security Analyst – LANDtech
+"4498643594": [8, 10]   # Analista de AppSec Pleno – NOUS LATAM
+"4494266679": [7, 10]   # Analista de SOC – OnSecure
+"4497676799": [7, 10]   # APPSEC/DevSecOps | Mid(Remote) – AI/R
+"4500081337": [7, 10]   # ANALISTA SEGURANCA JR – Stefanini Brasil
+"4498285224": [6, 10]   # AI Security Testing Analyst – Alignerr
+"4495090168": [6, 10]   # Software Engineer 100% Remote – Remote Hunter
+
+# Mesma área, especialidade vizinha
+"4487369168": [5, 9]    # SOC Detection Engineer – Mars
+"4480479204": [5, 9]    # Assistente de Segurança da Informação (SOC) – PagBank
+"4495743655": [4, 8]    # Analista de Segurança de Banco de Dados JR – Hitss
+"4431537334": [4, 8]    # Consultant, DFIR, Reactive Services (Unit 42) – Palo Alto Networks
+"4499474668": [3, 7]    # Analista de Suporte Monitoramento SOC – Digisystem
+
+# Fora do perfil
+"4496488823": [0, 4]    # Consultor(a) Oracle ATG Cloud Júnior – EBS-IT
+"4492005192": [0, 4]    # Ai Game Developer Intern – Realdini Studios
+"4494250473": [0, 2]    # Private Equity Intern – Wall Street Oasis
+"4491490563": [0, 2]    # Course Assistant Internship – Aspen Publishing

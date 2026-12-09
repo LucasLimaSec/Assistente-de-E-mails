@@ -135,3 +135,10 @@ def sem_nota(conn: sqlite3.Connection) -> list[VagaSalva]:
     """Vagas novas que ainda não passaram pela IA (etapa 9.3)."""
     return [_vaga(l) for l in conn.execute("SELECT * FROM vagas WHERE status = 'nova' AND nota IS NULL "
                                            "ORDER BY numero")]
+
+
+def gravar_notas(conn: sqlite3.Connection, notas: list[tuple[int, int, str]]) -> None:
+    """Grava (número da vaga, nota, provedor)."""
+    with conn:
+        conn.executemany("UPDATE vagas SET nota = ?, provedor = ? WHERE numero = ?",
+                         [(nota, provedor, numero) for numero, nota, provedor in notas])

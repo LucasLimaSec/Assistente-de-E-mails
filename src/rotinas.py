@@ -29,6 +29,7 @@ class Relatorio:
 class ResultadoMadrugada:
     rodadas: int = 0
     analisados: int = 0
+    vagas_pontuadas: int = 0
     tokens_entrada: int = 0
     tokens_saida: int = 0
     erros: list[str] = field(default_factory=list)
@@ -63,15 +64,18 @@ def analise_madrugada(cfg: dict, relogio, prazo_limite: datetime) -> ResultadoMa
             total.rodadas += 1
             total.analisados += r.para_ia
             total.erros += r.erros
-            if r.analise:
-                total.tokens_entrada += r.analise.tokens_entrada
-                total.tokens_saida += r.analise.tokens_saida
-            if r.para_ia == 0:
+            vagas = len(r.notas_vagas.notas) if r.notas_vagas else 0
+            total.vagas_pontuadas += vagas
+            for parte in (r.analise, r.notas_vagas):
+                if parte:
+                    total.tokens_entrada += parte.tokens_entrada
+                    total.tokens_saida += parte.tokens_saida
+            if r.para_ia == 0 and vagas == 0:
                 break
     finally:
         conn.close()
-    log.info("análise da madrugada: %d rodada(s), %d e-mail(s) analisado(s), tokens %d/%d",
-             total.rodadas, total.analisados, total.tokens_entrada, total.tokens_saida)
+    log.info("análise da madrugada: %d rodada(s), %d e-mail(s) analisado(s), %d vaga(s) com nota, tokens %d/%d",
+             total.rodadas, total.analisados, total.vagas_pontuadas, total.tokens_entrada, total.tokens_saida)
     return total
 
 
@@ -127,6 +131,10 @@ def avisos_do_fluxo(r: fluxo.ResultadoFluxo, cfg: dict) -> list[str]:
         sem_ia = r.analise.por_provedor.get("regras", 0)
         if sem_ia and cfg["llm"]["provider"] != "regras":
             avisos.append(f"{sem_ia} e-mail(s) classificado(s) sem IA, pelas regras.")
+    if r.notas_vagas:
+        sem_ia = r.notas_vagas.por_provedor.get("regras", 0)
+        if sem_ia and cfg["llm"]["provider"] != "regras":
+            avisos.append(f"{sem_ia} vaga(s) com nota sem IA, pelas regras.")
     return avisos
 
 

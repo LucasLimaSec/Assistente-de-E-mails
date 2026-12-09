@@ -243,3 +243,24 @@ def test_log_sem_permissao_nao_derruba(tmp_path):
     bloqueada = tmp_path / "arquivo"
     bloqueada.write_text("não é pasta")
     assert logs.configurar_arquivo(bloqueada / "logs") is None
+
+
+def test_madrugada_continua_enquanto_ha_vagas_sem_nota(cfg, monkeypatch):
+    from src.ai_analyzer import ResultadoNotas
+
+    def com_vagas(n):
+        r = resultado(0)
+        r.notas_vagas = ResultadoNotas(notas=[(5, "ollama")] * n, tokens_entrada=10 * n, tokens_saida=n)
+        return r
+
+    rodadas = iter([com_vagas(4), com_vagas(1), resultado(0)])
+    monkeypatch.setattr(fluxo, "atualizar_quadro", lambda *a, **k: next(rodadas))
+    r = rotinas.analise_madrugada(cfg, Relogio(SEG_0530), as_(2, 7, 55))
+    assert (r.rodadas, r.vagas_pontuadas, r.tokens_entrada) == (3, 5, 50)
+
+
+def test_aviso_de_vagas_com_nota_pelas_regras(cfg):
+    from src.ai_analyzer import ResultadoNotas
+    r = resultado(0)
+    r.notas_vagas = ResultadoNotas(notas=[(3, "regras")] * 2, por_provedor={"regras": 2})
+    assert "2 vaga(s) com nota sem IA, pelas regras." in rotinas.avisos_do_fluxo(r, cfg)

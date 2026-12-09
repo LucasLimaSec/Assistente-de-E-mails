@@ -280,6 +280,10 @@ def atualizar(caminho_config: str, horas: int | None, provedor: str | None) -> i
         if v.alertas or r.coleta.alertas_vagas:
             print(f"Vagas: {v.alertas} alerta(s) novo(s), {v.novas} vaga(s) nova(s), {v.filtradas} filtrada(s), "
                   f"{v.repetidas} repetida(s).")
+        if r.notas_vagas:
+            n = r.notas_vagas
+            print(f"Notas das vagas: {len(n.notas)} em {n.segundos / 60:.1f} min, tokens {n.tokens_entrada} entrada / "
+                  f"{n.tokens_saida} saída, por provedor {n.por_provedor}")
 
         # Sem retrato do dia aqui: ele marca "relatório enviado" e só o --relatorio grava.
         imprimir_quadro(kanban.quadro(conn, agora, cfg, inicio_janela(agora, cfg)))
@@ -376,7 +380,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--emails", action="store_true",
                         help="lista os e-mails da janela do relatório, já filtrados (somente leitura)")
     parser.add_argument("--vagas", action="store_true",
-                        help="lista as vagas dos alertas da janela e o pré-filtro (somente leitura)")
+                        help="lista as vagas dos alertas da janela e o pré-filtro (somente leitura); "
+                             "com --benchmark-ia, mede a nota das vagas")
     parser.add_argument("--analisar", action="store_true",
                         help="coleta e analisa os e-mails com a IA, só mostrando o resultado (não grava nada)")
     parser.add_argument("--benchmark-ia", action="store_true",
@@ -416,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
         return checar(args.config)
     if args.emails:
         return listar_emails(args.config, args.horas, args.descartados, args.corpo)
-    if args.vagas:
+    if args.vagas and not args.benchmark_ia:
         return listar_vagas(args.config, args.horas)
     if args.analisar:
         return analisar_emails(args.config, args.horas, args.provedor)
@@ -435,9 +440,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.mover:
         return mover_tarefa(args.config, *args.mover)
     if args.benchmark_ia:
-        from src.benchmark import rodar
+        from src.benchmark import rodar, rodar_vagas
         cfg = carregar_valido(args.config)
-        return rodar(cfg, args.provedor) if cfg else 1
+        if cfg is None:
+            return 1
+        return rodar_vagas(cfg, args.provedor) if args.vagas else rodar(cfg, args.provedor)
 
     parser.print_help()
     return 2
