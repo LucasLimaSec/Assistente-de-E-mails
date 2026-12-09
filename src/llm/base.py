@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from string import Template
+from typing import Protocol
 
 from src.email_reader import Email
 
@@ -24,6 +25,9 @@ MAX_TITULO = 80
 TOKENS_SAIDA_POR_EMAIL = 150
 TOKENS_SAIDA_BASE = 200
 TOKENS_SAIDA_RASCUNHO = 600
+# Vagas: a resposta é só {"id", "nota"} por vaga (~12 tokens).
+TOKENS_SAIDA_POR_VAGA = 25
+TOKENS_SAIDA_BASE_VAGAS = 60
 DIAS = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 
 # Sem campos opcionais nem limites numéricos: o mesmo schema serve ao Ollama e à API do Claude.
@@ -53,6 +57,38 @@ ESQUEMA_LOTE = {
     "required": ["itens"],
     "additionalProperties": False,
 }
+
+
+ESQUEMA_VAGAS = {
+    "type": "object",
+    "properties": {
+        "itens": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"id": {"type": "integer"}, "nota": {"type": "integer"}},
+                "required": ["id", "nota"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["itens"],
+    "additionalProperties": False,
+}
+
+
+class VagaParaNota(Protocol):
+    """Qualquer objeto com título, empresa e local (linkedin.Vaga ou vagas.VagaSalva)."""
+    titulo: str
+    empresa: str
+    local: str
+
+
+@dataclass
+class NotasLote:
+    notas: list[int | None] = field(default_factory=list)   # na ordem das vagas; None = sem nota válida
+    tokens_entrada: int = 0
+    tokens_saida: int = 0
 
 
 @dataclass
@@ -98,6 +134,10 @@ class Provedor(ABC):
         """Rascunho de resposta: (texto, tokens de entrada, tokens de saída)."""
         raise ErroIA(f"o provedor {self.nome!r} não escreve rascunhos")
 
+    def pontuar_vagas(self, vagas: list[VagaParaNota], perfil: str) -> NotasLote:
+        """Nota de 0 a 10 para cada vaga, pelo encaixe com o perfil de vagas."""
+        raise ErroIA(f"o provedor {self.nome!r} não dá nota a vagas")
+
     def disponivel(self) -> tuple[bool, str]:
         return True, "pronto"
 
@@ -106,6 +146,7 @@ class ProvedorLLM(Provedor):
     def __init__(self, pasta_prompts: Path):
         self.prompt_analise = Template((pasta_prompts / "analise.md").read_text(encoding="utf-8"))
         self.prompt_rascunho = Template((pasta_prompts / "rascunho.md").read_text(encoding="utf-8"))
+        self.prompt_vagas = Template((pasta_prompts / "vagas.md").read_text(encoding="utf-8"))
 
     @abstractmethod
     def _gerar_json(self, sistema: str, usuario: str, esquema: dict, max_saida: int) -> tuple[dict, int, int]:
@@ -134,6 +175,37 @@ class ProvedorLLM(Provedor):
         if not texto.strip():
             raise ErroIA("rascunho vazio")
         return texto.strip(), entrada, saida
+
+
+    def pontuar_vagas(self, vagas: list[VagaParaNota], perfil: str) -> NotasLote:
+        sistema = self.prompt_vagas.safe_substitute(perfil=perfil or "(não informado)")
+        usuario = "\n\n".join(formatar_vaga(i, v) for i, v in enumerate(vagas, start=1))
+        max_saida = TOKENS_SAIDA_BASE_VAGAS + TOKENS_SAIDA_POR_VAGA * len(vagas)
+        dados, entrada, saida = self._gerar_json(sistema, usuario, ESQUEMA_VAGAS, max_saida)
+        return NotasLote(validar_notas(dados, len(vagas)), entrada, saida)
+
+
+def formatar_vaga(numero: int, v: VagaParaNota) -> str:
+    return (f'<vaga id="{numero}">\nCargo: {v.titulo}\nEmpresa: {v.empresa or "(não informada)"}\n'
+            f"Local: {v.local or '(não informado)'}\n</vaga>")
+
+
+def validar_notas(dados: dict, quantidade: int) -> list[int | None]:
+    """Notas na ordem das vagas; id fora da faixa ou nota não numérica ficam None."""
+    itens = dados.get("itens")
+    if not isinstance(itens, list):
+        raise ErroIA("resposta sem a lista 'itens'")
+    notas: list[int | None] = [None] * quantidade
+    for item in itens:
+        if not isinstance(item, dict):
+            continue
+        try:
+            numero, nota = int(item.get("id")), int(item.get("nota"))
+        except (TypeError, ValueError):
+            continue
+        if 1 <= numero <= quantidade:
+            notas[numero - 1] = max(0, min(10, nota))
+    return notas
 
 
 def formatar_email(numero: int, e: Email) -> str:

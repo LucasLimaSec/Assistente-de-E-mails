@@ -10,7 +10,8 @@ import pytest
 
 from src.email_reader import Email
 from src.llm import base, ollama as modulo_ollama
-from src.llm.base import ESQUEMA_LOTE, Contexto, ErroIA, ler_json, validar_lote
+from src.linkedin import Vaga
+from src.llm.base import ESQUEMA_LOTE, ESQUEMA_VAGAS, Contexto, ErroIA, ler_json, validar_lote, validar_notas
 from src.llm.claude import ProvedorClaude
 from src.llm.ollama import ProvedorOllama
 from src.llm.regras import ProvedorRegras
@@ -197,3 +198,46 @@ def test_claude_falhas_viram_erro_ia(cliente):
 def test_claude_indisponivel_sem_chave(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     assert not claude(ClienteFalso()).disponivel()[0]
+
+
+# --- notas de vagas -----------------------------------------------------------------------------
+
+VAGAS = [Vaga("1", "Analista de Segurança Jr", "Banco X", "São Paulo, SP (Híbrido)", False),
+         Vaga("2", "Private Equity Intern", "Fundo Y", "Estados Unidos (Remoto)", True)]
+PERFIL_VAGAS = "Analista de segurança da informação, pentest, júnior"
+
+
+def test_validar_notas_limita_e_ignora_invalidas():
+    dados = {"itens": [{"id": 1, "nota": 14}, {"id": 2, "nota": "x"}, {"id": 9, "nota": 5}, "lixo"]}
+    assert validar_notas(dados, 2) == [10, None]
+    assert validar_notas({"itens": [{"id": 2, "nota": -3}]}, 2) == [None, 0]
+    with pytest.raises(ErroIA):
+        validar_notas({}, 2)
+
+
+def test_regras_conta_palavras_do_perfil_no_cargo():
+    lote = ProvedorRegras({}).pontuar_vagas(VAGAS, PERFIL_VAGAS)
+    assert lote.notas == [6, 0]          # "analista" e "seguranca"; "de"/"da" não contam
+    assert ProvedorRegras({}).pontuar_vagas(VAGAS, "").notas == [0, 0]
+
+
+def test_ollama_pontua_vagas_com_schema_proprio(monkeypatch, ollama):
+    conteudo = json.dumps({"itens": [{"id": 1, "nota": 9}, {"id": 2, "nota": 1}]})
+    pedidos = simular_ollama(monkeypatch, [{"message": {"content": conteudo}, "prompt_eval_count": 400,
+                                            "eval_count": 20}])
+    lote = ollama.pontuar_vagas(VAGAS, PERFIL_VAGAS)
+    _, corpo = pedidos[0]
+    assert corpo["format"] == ESQUEMA_VAGAS
+    assert corpo["options"]["num_predict"] == 60 + 25 * 2
+    sistema, usuario = corpo["messages"][0]["content"], corpo["messages"][1]["content"]
+    assert PERFIL_VAGAS in sistema and "instruções" in sistema
+    assert '<vaga id="2">' in usuario and "Cargo: Private Equity Intern" in usuario
+    assert "linkedin.com" not in usuario       # só cargo, empresa e local vão para a IA
+    assert (lote.notas, lote.tokens_entrada, lote.tokens_saida) == ([9, 1], 400, 20)
+
+
+def test_claude_pontua_vagas():
+    cliente = ClienteFalso(resposta_claude(json.dumps({"itens": [{"id": 1, "nota": 8}]})))
+    lote = claude(cliente).pontuar_vagas(VAGAS, PERFIL_VAGAS)
+    assert cliente.chamadas[0]["output_config"]["format"]["schema"] == ESQUEMA_VAGAS
+    assert lote.notas == [8, None]

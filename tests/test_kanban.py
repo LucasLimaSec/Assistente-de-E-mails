@@ -309,6 +309,7 @@ def test_fluxo_grava_e_nao_reanalisa(conn):
 
 
 def test_fluxo_grava_vagas_sem_passar_pela_ia(conn):
+    from src.ai_analyzer import ResultadoNotas
     from src.email_reader import AlertaVagas
     from src.linkedin import Vaga
 
@@ -321,13 +322,26 @@ def test_fluxo_grava_vagas_sem_passar_pela_ia(conn):
     def analisar_falso(*a, **k):
         raise AssertionError("alerta de vagas não vai para a análise de e-mails")
 
-    r = atualizar_quadro(cfg, conn, SEG - timedelta(days=1), SEG, coletar_fn=lambda *a: coleta,
-                         analisar_fn=analisar_falso)
+    pontuadas = []
+
+    def pontuar_falso(vagas, cfg, prazo_limite=None):
+        pontuadas.append([v.linkedin_id for v in vagas])
+        return ResultadoNotas(notas=[(8, "ollama")] * len(vagas), tokens_entrada=50, tokens_saida=10)
+
+    def rodar():
+        return atualizar_quadro(cfg, conn, SEG - timedelta(days=1), SEG, coletar_fn=lambda *a: coleta,
+                                analisar_fn=analisar_falso, pontuar_fn=pontuar_falso)
+
+    r = rodar()
     assert (r.vagas.alertas, r.vagas.novas, r.vagas.filtradas, r.para_ia) == (1, 1, 1, 0)
-    r = atualizar_quadro(cfg, conn, SEG - timedelta(days=1), SEG, coletar_fn=lambda *a: coleta,
-                         analisar_fn=analisar_falso)
-    assert r.vagas.alertas == 0
-    assert conn.execute("SELECT COUNT(*) FROM vagas").fetchone()[0] == 2
+    assert pontuadas == [["10"]]          # a filtrada não vai para a IA
+    assert r.notas_vagas.tokens_entrada == 50
+    r = rodar()
+    assert r.vagas.alertas == 0 and r.notas_vagas is None and pontuadas == [["10"]]
+    linhas = conn.execute("SELECT linkedin_id, nota, provedor FROM vagas ORDER BY numero").fetchall()
+    assert [tuple(l) for l in linhas] == [("10", 8, "ollama"), ("11", None, None)]
+    tokens = conn.execute("SELECT tokens_entrada, tokens_saida FROM execucoes ORDER BY id").fetchall()
+    assert [tuple(t) for t in tokens] == [(50, 10), (0, 0)]
 
 
 def test_fluxo_registra_falha(conn):

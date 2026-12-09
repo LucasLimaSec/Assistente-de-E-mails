@@ -159,6 +159,8 @@ docker compose run --rm assistente-email python main.py --benchmark-ia
 docker compose run --rm assistente-email python main.py --analisar --horas 24
 ```
 
+Para as vagas do LinkedIn, `--benchmark-ia --vagas` dá nota a 20 vagas reais e confere com o gabarito (`tests/fixtures/gabarito_vagas.yaml`; meta de 17 acertos).
+
 Com `--provedor regras` ou `--provedor claude` dá para comparar com os outros provedores. Se o benchmark mostrar que o servidor é lento demais, troque `llm.ollama.model` por `qwen3.5:2b` ou diminua `llm.lote_emails`.
 
 Para ver exatamente o texto que a IA recebe de cada e-mail, use `--emails --corpo`.
@@ -326,7 +328,7 @@ O plano completo, as decisões e as convenções do projeto estão no [`CLAUDE.m
 - [x] **Fase 6 – Telegram (comandos)**: `/feito`, `/nova`, `/quadro`, `/rascunho`, notas, agenda e resumo semanal
 - [ ] **Fase 7 – Agendamento**: execução automática, logs e aviso de falha
 - [ ] **Fase 8 – Extras**: IA no PC de mesa e resumo em áudio
-- [ ] **Fase 9 – Vagas do LinkedIn**: alertas de vagas no relatório, com nota, `/vagas`, `/aplicar` e `/descartar` (em andamento: config, banco v3 e leitura dos alertas prontos)
+- [ ] **Fase 9 – Vagas do LinkedIn**: alertas de vagas no relatório, com nota, `/vagas`, `/aplicar` e `/descartar` (em andamento: config, banco v3, leitura dos alertas e nota da IA prontos)
 
 ## Licença
 

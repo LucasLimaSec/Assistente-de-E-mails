@@ -102,3 +102,66 @@ def test_rascunhos_em_lote():
                          principal=ProvedorFalso())
     assert resultado.analises[0].rascunho == "Rascunho para Orçamento"
     assert resultado.tokens_saida == 30
+
+
+# --- notas de vagas -----------------------------------------------------------------------------
+
+from src.ai_analyzer import pontuar_vagas  # noqa: E402
+from src.linkedin import Vaga  # noqa: E402
+from src.llm.base import NotasLote  # noqa: E402
+
+
+class NotasFalsas(Provedor):
+    """Roteiro: 'ok' (nota 7 para todas), 'erro' ou 'metade' (só a primeira vaga de cada chamada)."""
+
+    def __init__(self, nome="falso", roteiro=None):
+        self.nome, self.roteiro, self.lotes = nome, list(roteiro or []), []
+
+    def analisar(self, emails, contexto):
+        raise AssertionError
+
+    def pontuar_vagas(self, vagas, perfil):
+        self.lotes.append([v.linkedin_id for v in vagas])
+        passo = self.roteiro.pop(0) if self.roteiro else "ok"
+        if passo == "erro":
+            raise ErroIA("simulado")
+        notas = [7] + [None if passo == "metade" else 7] * (len(vagas) - 1)
+        return NotasLote(notas, tokens_entrada=40, tokens_saida=8)
+
+
+def vagas_(n):
+    return [Vaga(str(i), f"Analista de segurança {i}", "Empresa", "Remoto", False) for i in range(1, n + 1)]
+
+
+def cfg_vagas(**llm):
+    c = cfg(**llm)
+    c["vagas"] = {"lote": 2, "perfil_env": "PERFIL_TESTE_VAGAS"}
+    return c
+
+
+def test_vagas_em_lotes_com_tokens():
+    principal = NotasFalsas()
+    r = pontuar_vagas(vagas_(5), cfg_vagas(), principal=principal)
+    assert principal.lotes == [["1", "2"], ["3", "4"], ["5"]]
+    assert r.notas == [(7, "falso")] * 5
+    assert (r.tokens_entrada, r.por_provedor) == (120, {"falso": 5})
+
+
+def test_vagas_tentam_de_novo_depois_reserva_e_regras(monkeypatch):
+    monkeypatch.setenv("PERFIL_TESTE_VAGAS", "analista seguranca")
+    principal = NotasFalsas(roteiro=["erro", "metade"])
+    reserva = NotasFalsas("reserva", roteiro=["erro", "erro"])
+    r = pontuar_vagas(vagas_(2), cfg_vagas(), principal=principal, reserva=reserva)
+    assert principal.lotes == [["1", "2"], ["1", "2"]] and reserva.lotes == [["2"], ["2"]]
+    assert r.notas[0] == (7, "falso")
+    assert r.notas[1] == (6, "regras")      # "analista" e "seguranca" no cargo
+    assert r.por_provedor == {"falso": 1, "regras": 1} and len(r.erros) == 3
+
+
+def test_vagas_depois_do_prazo_vao_pelas_regras():
+    agora = datetime(2026, 12, 4, 7, 50, tzinfo=timezone(timedelta(hours=-3)))
+    principal = NotasFalsas()
+    r = pontuar_vagas(vagas_(3), cfg_vagas(), prazo_limite=agora, principal=principal, relogio=lambda tz: agora)
+    assert principal.lotes == []
+    assert all(n[1] == "regras" for n in r.notas)
+    assert "3 vaga(s)" in r.erros[0]

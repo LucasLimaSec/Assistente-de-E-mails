@@ -3,9 +3,14 @@
 import re
 
 from src.email_reader import Email, assunto_sem_prefixos, corresponde, e_automatico
-from src.llm.base import MAX_TITULO, Analise, Contexto, Provedor, ResultadoLote, sem_acento
+from src.llm.base import (MAX_TITULO, Analise, Contexto, NotasLote, Provedor, ResultadoLote, VagaParaNota,
+                          sem_acento)
 
 MIN_LETRAS_PALAVRA = 3  # "API" e "web" contam
+PONTOS_POR_PALAVRA_VAGA = 3
+# Palavras que aparecem em quase todo perfil e cargo e não dizem nada sobre o encaixe.
+PALAVRAS_VAZIAS = {"de", "da", "do", "das", "dos", "e", "ou", "em", "para", "com", "por", "the", "and", "for",
+                   "nivel", "vaga", "vagas", "trabalho"}
 
 
 class ProvedorRegras(Provedor):
@@ -38,6 +43,12 @@ class ProvedorRegras(Provedor):
             titulo[:MAX_TITULO],
             provedor=self.nome,
         )
+
+
+    def pontuar_vagas(self, vagas: list[VagaParaNota], perfil: str) -> NotasLote:
+        """Cada palavra do perfil presente no cargo soma 3 pontos (o alerta não traz a descrição)."""
+        termos = palavras(perfil) - PALAVRAS_VAZIAS
+        return NotasLote([min(10, PONTOS_POR_PALAVRA_VAGA * len(termos & palavras(v.titulo))) for v in vagas])
 
 
 def palavras(texto: str) -> set[str]:

@@ -10,10 +10,10 @@ import time
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from src.config import perfil
+from src.config import perfil, perfil_vagas
 from src.email_reader import Email, corresponde
 from src.llm import criar_provedor
-from src.llm.base import Analise, Contexto, ErroIA, Provedor
+from src.llm.base import Analise, Contexto, ErroIA, Provedor, VagaParaNota
 from src.llm.regras import ProvedorRegras
 
 log = logging.getLogger("assistente.ia")
@@ -144,3 +144,78 @@ def _rascunhar(emails: list[Email], feitas: dict[str, Analise], provedor: Proved
             continue
         resultado.tokens_entrada += entrada
         resultado.tokens_saida += saida
+
+
+# --- vagas --------------------------------------------------------------------------------------
+
+@dataclass
+class ResultadoNotas:
+    notas: list[tuple[int, str] | None] = field(default_factory=list)   # (nota, provedor), na ordem das vagas
+    tokens_entrada: int = 0
+    tokens_saida: int = 0
+    segundos: float = 0.0
+    por_provedor: dict[str, int] = field(default_factory=dict)
+    erros: list[str] = field(default_factory=list)
+
+
+def pontuar_vagas(vagas: list[VagaParaNota], cfg: dict, prazo_limite: datetime | None = None,
+                  principal: Provedor | None = None, reserva: Provedor | None = None,
+                  relogio=datetime.now) -> ResultadoNotas:
+    """Nota de 0 a 10 para cada vaga, em lotes (vagas.lote), com a mesma cadeia dos e-mails:
+    duas tentativas, reserva e por fim as regras. Depois do prazo, o que sobrou vai pelas regras."""
+    llm = cfg["llm"]
+    principal = principal or criar_provedor(llm["provider"], cfg)
+    if reserva is None and llm.get("fallback", "none") not in ("none", principal.nome):
+        reserva = criar_provedor(llm["fallback"], cfg)
+    regras = ProvedorRegras(cfg)
+    texto_perfil = perfil_vagas(cfg)
+    resultado = ResultadoNotas(notas=[None] * len(vagas))
+    inicio = time.monotonic()
+
+    tamanho = (cfg.get("vagas") or {}).get("lote", 10)
+    lotes = [list(range(i, min(i + tamanho, len(vagas)))) for i in range(0, len(vagas), tamanho)]
+    for numero, indices in enumerate(lotes, start=1):
+        if prazo_limite and relogio(prazo_limite.tzinfo) >= prazo_limite:
+            restantes = [i for lote in lotes[numero - 1:] for i in lote]
+            resultado.erros.append(f"prazo da análise esgotado; {len(restantes)} vaga(s) receberam nota pelas regras")
+            _notas(regras, restantes, vagas, texto_perfil, resultado, "vagas, prazo esgotado")
+            break
+        rotulo = f"vagas, lote {numero}/{len(lotes)}"
+        faltando = _notas(principal, indices, vagas, texto_perfil, resultado, rotulo)
+        if faltando and reserva:
+            faltando = _notas(reserva, faltando, vagas, texto_perfil, resultado, f"{rotulo} (reserva)")
+        if faltando:
+            _notas(regras, faltando, vagas, texto_perfil, resultado, f"{rotulo} (regras)")
+
+    resultado.segundos = time.monotonic() - inicio
+    log.info("notas das vagas: %d vaga(s) em %.1f s, tokens %d entrada / %d saída, por provedor %s",
+             len(vagas), resultado.segundos, resultado.tokens_entrada, resultado.tokens_saida,
+             resultado.por_provedor)
+    return resultado
+
+
+def _notas(provedor: Provedor, indices: list[int], vagas: list[VagaParaNota], texto_perfil: str,
+           resultado: ResultadoNotas, rotulo: str) -> list[int]:
+    """Dá nota às vagas dos índices e devolve os que continuaram sem nota válida."""
+    pendentes = list(indices)
+    tentativas = 1 if provedor.nome == "regras" else TENTATIVAS
+    for tentativa in range(1, tentativas + 1):
+        if not pendentes:
+            break
+        inicio = time.monotonic()
+        try:
+            lote = provedor.pontuar_vagas([vagas[i] for i in pendentes], texto_perfil)
+        except ErroIA as e:
+            log.warning("%s via %s, tentativa %d: %s", rotulo, provedor.nome, tentativa, e)
+            resultado.erros.append(f"{rotulo} via {provedor.nome}: {e}")
+            continue
+        resultado.tokens_entrada += lote.tokens_entrada
+        resultado.tokens_saida += lote.tokens_saida
+        for i, nota in zip(pendentes, lote.notas):
+            if nota is not None:
+                resultado.notas[i] = (nota, provedor.nome)
+                resultado.por_provedor[provedor.nome] = resultado.por_provedor.get(provedor.nome, 0) + 1
+        log.info("%s via %s: %d de %d vaga(s) em %.1f s", rotulo, provedor.nome,
+                 sum(n is not None for n in lote.notas), len(pendentes), time.monotonic() - inicio)
+        pendentes = [i for i in pendentes if resultado.notas[i] is None]
+    return pendentes
