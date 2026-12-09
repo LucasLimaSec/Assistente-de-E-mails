@@ -5,6 +5,7 @@ from datetime import datetime, time, timedelta
 from html import escape
 
 from src import kanban
+from src import vagas as vagas_db
 from src.report import DIAS
 
 # Preço do Haiku 5.5 por milhão de tokens (US$), para estimar o custo quando o provedor é o Claude.
@@ -47,6 +48,12 @@ def montar(conn: sqlite3.Connection, cfg: dict, agora: datetime) -> str:
         titulo, aderencia = oportunidades[0]
         partes.append(f"💼 {len(oportunidades)} oportunidade(s) recebida(s); a melhor: "
                       f"{escape(titulo)} ({aderencia}/10).")
+
+    if (cfg.get("vagas") or {}).get("enabled"):
+        v = vagas_db.da_semana(conn, desde)
+        if v.recebidas or v.interesse or v.aplicadas:
+            partes.append(f"🎯 {v.recebidas} vaga(s) recebida(s), {v.interesse} com interesse, "
+                          f"{v.aplicadas} aplicada(s).")
 
     partes.append(_uso_ia(conn, cfg, desde))
     return "\n\n".join(partes)

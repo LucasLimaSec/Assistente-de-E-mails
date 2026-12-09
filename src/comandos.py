@@ -5,10 +5,11 @@ O telegram_bot.py só liga cada comando a um handler; assim tudo aqui é testáv
 
 import imaplib
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from html import escape
 
 from src import kanban, report, resumo
+from src import vagas as vagas_db
 from src.janela import inicio_janela
 
 MAX_TITULO = 80
@@ -21,6 +22,9 @@ AJUDA = """<b>Comandos</b>
 /afazer N – devolve para A Fazer
 /nova texto – cria uma tarefa (/nova ! texto = prioridade alta)
 /rascunho N – rascunho de resposta da tarefa N (/rascunho N novo gera outro)
+/vagas – vagas abertas, das melhores notas (/vagas todas inclui as de nota baixa e as filtradas)
+/aplicar vN – cria a tarefa de candidatura da vaga N; /feito nela marca a vaga como aplicada
+/descartar vN – tira a vaga das listas (aceita várias: /descartar v30 v29)
 /semana – resumo da semana até agora
 /status – últimas execuções e próximos horários (no modo serviço)
 
@@ -60,6 +64,10 @@ def mover(conn: sqlite3.Connection, comando: str, args: list[str], agora: dateti
         marca = "✅" if coluna == "feito" else "➡️"
         respostas.append(f"{marca} #{n} {escape(tarefa.titulo)} → {destino}" if movida
                          else f"#{n} já estava em {destino}.")
+        if movida:
+            for v in vagas_db.sincronizar_tarefa(conn, n, coluna):
+                respostas.append(f"🎯 v{v} marcada como aplicada." if coluna == "feito"
+                                 else f"🎯 v{v} voltou para interesse.")
     return "\n".join(respostas)
 
 
@@ -91,6 +99,117 @@ def nota(conn: sqlite3.Connection, texto: str, agora: datetime) -> str:
 
 def semana(conn: sqlite3.Connection, cfg: dict, agora: datetime) -> str:
     return resumo.montar(conn, cfg, agora)
+
+
+# --- vagas --------------------------------------------------------------------------------------
+
+MAX_VAGAS_COMANDO = 30
+
+
+def numeros_vaga(args: list[str]) -> list[int]:
+    """'v31', 'V30,v29', '28' -> [31, 30, 29, 28]."""
+    lista = []
+    for arg in args:
+        for parte in arg.replace(",", " ").split():
+            num = parte.lstrip("#").lower().removeprefix("v")
+            if not num.isdigit():
+                raise ValueError(f"{escape(parte)} não é um número de vaga")
+            lista.append(int(num))
+    return lista
+
+
+def _cfg_vagas(cfg: dict) -> dict | None:
+    secao = cfg.get("vagas") or {}
+    return secao if secao.get("enabled") else None
+
+
+def _linha(v: vagas_db.VagaSalva) -> str:
+    linha = report.linha_vaga(report.Vaga(v.numero, v.titulo, v.empresa, v.local, v.link, v.nota, v.easy_apply))
+    if v.status == "interesse":
+        linha += f" → tarefa #{v.tarefa_id}" if v.tarefa_id else " (interesse)"
+    elif v.status == "filtrada":
+        linha += f" <i>(filtrada: {escape(v.motivo or 'pré-filtro')})</i>"
+    return linha
+
+
+def vagas(conn: sqlite3.Connection, cfg: dict, args: list[str], agora: datetime) -> str:
+    secao = _cfg_vagas(cfg)
+    if secao is None:
+        return "As vagas estão desligadas (vagas.enabled no config.yaml)."
+    todas = bool(args) and args[0].lower() in ("todas", "tudo", "all")
+    dias = secao.get("dias_validade", 14)
+    lista, escondidas = vagas_db.para_comando(conn, agora - timedelta(days=dias), secao.get("nota_minima", 5), todas)
+    titulo = f"🎯 <b>Vagas dos últimos {dias} dias</b>" + (" (todas)" if todas else "")
+    if not lista:
+        linhas = [titulo, "Nenhuma vaga aberta."]
+    else:
+        linhas = [f"{titulo} ({len(lista)})"] + [_linha(v) for v in lista[:MAX_VAGAS_COMANDO]]
+        if len(lista) > MAX_VAGAS_COMANDO:
+            linhas.append(f"+{len(lista) - MAX_VAGAS_COMANDO} vagas")
+    if escondidas:
+        linhas.append(f"\n+{escondidas} com nota baixa ou filtrada(s): /vagas todas")
+    if lista:
+        linhas.append(f"\n<i>/aplicar v{lista[0].numero} · /descartar v{lista[0].numero}</i>")
+    return "\n".join(linhas)
+
+
+def aplicar(conn: sqlite3.Connection, cfg: dict, args: list[str], agora: datetime) -> str:
+    if _cfg_vagas(cfg) is None:
+        return "As vagas estão desligadas (vagas.enabled no config.yaml)."
+    try:
+        alvos = numeros_vaga(args)
+    except ValueError as e:
+        return f"❌ {e}. Ex.: /aplicar v31"
+    if not alvos:
+        return "Diga o número da vaga. Ex.: /aplicar v31"
+    respostas = []
+    for n in alvos:
+        vaga = vagas_db.obter(conn, n)
+        if vaga is None:
+            respostas.append(f"❌ v{n} não existe.")
+            continue
+        tarefa = kanban.obter(conn, vaga.tarefa_id) if vaga.tarefa_id else None
+        if vaga.status == "aplicada":
+            respostas.append(f"v{n} já está como aplicada" + (f" (tarefa #{tarefa.id})." if tarefa else "."))
+            continue
+        if tarefa is not None and tarefa.coluna != "feito":
+            vagas_db.marcar_interesse(conn, n, tarefa.id)
+            respostas.append(f"v{n} já tem a tarefa #{tarefa.id} no quadro.")
+            continue
+        numero = kanban.criar(conn, tipo="realizar", titulo=vagas_db.titulo_tarefa(vaga), origem="telegram",
+                              agora=agora)
+        vagas_db.marcar_interesse(conn, n, numero)
+        respostas.append(f"🎯 Criada a tarefa #{numero}: {escape(vagas_db.titulo_tarefa(vaga))}\n"
+                         f'🔗 <a href="{escape(vaga.link, quote=True)}">Abrir a vaga</a>\n'
+                         f"Depois de se candidatar: /feito {numero}")
+    return "\n\n".join(respostas)
+
+
+def descartar(conn: sqlite3.Connection, cfg: dict, args: list[str], agora: datetime) -> str:
+    if _cfg_vagas(cfg) is None:
+        return "As vagas estão desligadas (vagas.enabled no config.yaml)."
+    try:
+        alvos = numeros_vaga(args)
+    except ValueError as e:
+        return f"❌ {e}. Ex.: /descartar v30"
+    if not alvos:
+        return "Diga o número da vaga. Ex.: /descartar v30"
+    respostas = []
+    for n in alvos:
+        vaga = vagas_db.obter(conn, n)
+        if vaga is None:
+            respostas.append(f"❌ v{n} não existe.")
+            continue
+        if vaga.status == "descartada":
+            respostas.append(f"v{n} já estava descartada.")
+            continue
+        vagas_db.descartar(conn, n)
+        resposta = f"🗑️ v{n} {escape(vaga.titulo)} descartada."
+        tarefa = kanban.obter(conn, vaga.tarefa_id) if vaga.tarefa_id else None
+        if tarefa is not None and tarefa.coluna != "feito":
+            resposta += f" A tarefa #{tarefa.id} continua no quadro."
+        respostas.append(resposta)
+    return "\n".join(respostas)
 
 
 # --- rascunho -----------------------------------------------------------------------------------
