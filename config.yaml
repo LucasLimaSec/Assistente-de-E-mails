@@ -45,10 +45,11 @@ vagas:
   dias_validade: 14               # /vagas mostra as dos últimos N dias
   lote: 10                        # vagas por chamada à IA (só título, empresa e local)
   pre_filtro:                     # descartadas sem passar pela IA
-    excluir_titulo:               # parte do título, sem diferença de maiúsculas
+    excluir_titulo:               # palavra inteira no título, sem diferença de acento ou maiúscula
       - "sênior"
-      - "senior"
+      - "sr"                      # "Analista Sr."
       - "especialista"
+      - "specialist"
       - "coordenador"
     excluir_empresas: []          # ex.: o empregador atual
     locais: []                    # vazio = qualquer local (presencial, híbrido ou remoto)

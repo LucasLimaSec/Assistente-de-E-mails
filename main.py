@@ -91,6 +91,45 @@ def listar_emails(caminho_config: str, horas: int | None, mostrar_descartados: b
         else:
             print("  Use --descartados para ver a lista.")
 
+    if coleta.alertas_vagas:
+        total = sum(len(a.vagas) for a in coleta.alertas_vagas)
+        print(f"\nAlertas de vagas: {len(coleta.alertas_vagas)} ({total} vagas). Use --vagas para ver a lista.")
+
+    for erro in coleta.erros:
+        print(f"\n[FALHA] {erro}")
+    return 1 if coleta.erros else 0
+
+
+def listar_vagas(caminho_config: str, horas: int | None) -> int:
+    """Vagas dos alertas da janela, com o resultado do pré-filtro (somente leitura, não grava nada)."""
+    from src.vagas import motivo_filtro
+
+    cfg = carregar_valido(caminho_config)
+    if cfg is None:
+        return 1
+    if not (cfg.get("vagas") or {}).get("enabled"):
+        print("vagas.enabled está desligado no config.yaml.")
+        return 1
+    coleta, agora = coletar_janela(cfg, horas)
+    fuso = agora.tzinfo
+
+    vistas, filtradas = {}, 0
+    for alerta in coleta.alertas_vagas:
+        for vaga in alerta.vagas:
+            vistas.setdefault(vaga.linkedin_id, (alerta, vaga))
+    total = sum(len(a.vagas) for a in coleta.alertas_vagas)
+    print(f"{len(coleta.alertas_vagas)} alerta(s) de vagas, {total} vaga(s), {len(vistas)} sem repetição:")
+    for alerta in coleta.alertas_vagas:
+        print(f"  - [{alerta.conta}] {formatar_data(alerta.data.astimezone(fuso))}  {alerta.assunto}")
+
+    for alerta, vaga in vistas.values():
+        motivo = motivo_filtro(vaga, cfg)
+        filtradas += bool(motivo)
+        marca = "✗" if motivo else ("⚡" if vaga.easy_apply else "•")
+        print(f"\n{marca} {vaga.titulo} – {vaga.empresa or '?'} · {vaga.local or '?'}")
+        print(f"  {vaga.link}" + (f"  [filtrada: {motivo}]" if motivo else ""))
+    print(f"\n{len(vistas) - filtradas} passam pelo pré-filtro, {filtradas} filtrada(s). ⚡ = Candidatura simplificada")
+
     for erro in coleta.erros:
         print(f"\n[FALHA] {erro}")
     return 1 if coleta.erros else 0
@@ -237,6 +276,10 @@ def atualizar(caminho_config: str, horas: int | None, provedor: str | None) -> i
         s = r.resumo
         print(f"Quadro: {len(s.criadas)} criada(s), {len(s.atualizadas)} atualizada(s), "
               f"{len(s.reabertas)} reaberta(s), {len(s.concluidas)} concluída(s) por resposta enviada.")
+        v = r.vagas
+        if v.alertas or r.coleta.alertas_vagas:
+            print(f"Vagas: {v.alertas} alerta(s) novo(s), {v.novas} vaga(s) nova(s), {v.filtradas} filtrada(s), "
+                  f"{v.repetidas} repetida(s).")
 
         # Sem retrato do dia aqui: ele marca "relatório enviado" e só o --relatorio grava.
         imprimir_quadro(kanban.quadro(conn, agora, cfg, inicio_janela(agora, cfg)))
@@ -332,6 +375,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="valida config, chaves e conexões e cria o banco")
     parser.add_argument("--emails", action="store_true",
                         help="lista os e-mails da janela do relatório, já filtrados (somente leitura)")
+    parser.add_argument("--vagas", action="store_true",
+                        help="lista as vagas dos alertas da janela e o pré-filtro (somente leitura)")
     parser.add_argument("--analisar", action="store_true",
                         help="coleta e analisa os e-mails com a IA, só mostrando o resultado (não grava nada)")
     parser.add_argument("--benchmark-ia", action="store_true",
@@ -353,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--provedor", choices=["regras", "ollama", "claude"],
                         help="com --analisar, --atualizar-quadro ou --benchmark-ia: usa este provedor")
     parser.add_argument("--horas", type=int,
-                        help="com --emails, --analisar, --atualizar-quadro ou --relatorio: últimas N horas em vez da janela")
+                        help="com --emails, --vagas, --analisar, --atualizar-quadro ou --relatorio: últimas N horas em vez da janela")
     parser.add_argument("--descartados", action="store_true",
                         help="com --emails: lista também os descartados e o motivo")
     parser.add_argument("--corpo", action="store_true",
@@ -371,6 +416,8 @@ def main(argv: list[str] | None = None) -> int:
         return checar(args.config)
     if args.emails:
         return listar_emails(args.config, args.horas, args.descartados, args.corpo)
+    if args.vagas:
+        return listar_vagas(args.config, args.horas)
     if args.analisar:
         return analisar_emails(args.config, args.horas, args.provedor)
     if args.servico:

@@ -141,6 +141,14 @@ docker compose run --rm assistente-email python main.py --emails
 
 Se algum e-mail importante aparecer como descartado, adicione o remetente em `filtros.incluir_sempre`. Se algo irrelevante passar, use `filtros.excluir_remetentes`.
 
+Os alertas de vagas do LinkedIn (`vagas.fontes`) não entram nessa lista: cada vaga vira uma linha própria. Para conferir as vagas da janela e o que o pré-filtro (`vagas.pre_filtro`) barraria, sem gravar nada:
+
+```bash
+docker compose run --rm assistente-email python main.py --vagas --horas 72
+```
+
+Um alerta em que nenhuma vaga é reconhecida aparece como falha ("o formato mudou?") e não é gravado; depois de ajustar o `src/linkedin.py`, `--atualizar-quadro --horas N` lê o alerta de novo. Para criar fixtures de teste a partir de alertas reais, use `scripts/anonimizar_alerta.py` (tira nome, links de login, foto e o perfil).
+
 ### 6. Medir e testar a IA
 
 ```bash
@@ -268,7 +276,7 @@ O plano completo, as decisões e as convenções do projeto estão no [`CLAUDE.m
 ## Estrutura do projeto
 
 ```
-├── main.py              # ponto de entrada (--check, --emails, --analisar, --atualizar-quadro, --quadro...)
+├── main.py              # ponto de entrada (--check, --emails, --vagas, --analisar, --atualizar-quadro, --quadro...)
 ├── config.yaml          # preferências
 ├── .env.example         # modelo das variáveis secretas
 ├── Dockerfile
@@ -284,6 +292,7 @@ O plano completo, as decisões e as convenções do projeto estão no [`CLAUDE.m
 │   ├── fluxo.py         # coleta → análise → quadro
 │   ├── janela.py        # período coberto por cada relatório
 │   ├── kanban.py        # regras do quadro: mover, deduplicar, atraso, retrato do dia
+│   ├── linkedin.py      # vagas de cada alerta do LinkedIn
 │   ├── report.py        # monta a mensagem do relatório (HTML do Telegram)
 │   ├── resumo.py        # resumo semanal
 │   ├── rotinas.py       # análise da madrugada, relatório e resumo
@@ -291,8 +300,10 @@ O plano completo, as decisões e as convenções do projeto estão no [`CLAUDE.m
 │   ├── logs.py          # log em arquivo com rotação
 │   ├── storage.py       # schema e conexão SQLite
 │   ├── telegram_bot.py  # envio e bot de comandos
+│   ├── vagas.py         # vagas: gravar sem repetir, pré-filtro e consultas
 │   └── verificacao.py   # testes de chaves e conexões
 ├── prompts/             # prompts da IA, editáveis sem mexer no código
+├── scripts/             # anonimizar_alerta.py: alertas reais viram fixtures
 └── tests/               # pytest e e-mails fictícios (tests/fixtures)
 ```
 
@@ -315,7 +326,7 @@ O plano completo, as decisões e as convenções do projeto estão no [`CLAUDE.m
 - [x] **Fase 6 – Telegram (comandos)**: `/feito`, `/nova`, `/quadro`, `/rascunho`, notas, agenda e resumo semanal
 - [ ] **Fase 7 – Agendamento**: execução automática, logs e aviso de falha
 - [ ] **Fase 8 – Extras**: IA no PC de mesa e resumo em áudio
-- [ ] **Fase 9 – Vagas do LinkedIn**: alertas de vagas no relatório, com nota, `/vagas`, `/aplicar` e `/descartar` (em andamento: config e banco v3 prontos)
+- [ ] **Fase 9 – Vagas do LinkedIn**: alertas de vagas no relatório, com nota, `/vagas`, `/aplicar` e `/descartar` (em andamento: config, banco v3 e leitura dos alertas prontos)
 
 ## Licença
 

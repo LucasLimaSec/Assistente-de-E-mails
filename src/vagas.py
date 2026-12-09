@@ -1,0 +1,137 @@
+"""Vagas de emprego tiradas dos alertas: gravar sem repetir, pré-filtro por regras e consultas.
+
+Cada vaga tem um número fixo (o "v31" dos comandos). A mesma vaga em alertas diferentes é uma
+linha só, pelo id do LinkedIn. O alerta fica em `emails` com categoria 'vagas', para não ser lido
+de novo; por isso rodar --atualizar-quadro várias vezes não duplica nada.
+
+Status: nova (aguarda nota ou decisão) | filtrada (barrada pelo pré-filtro, com o motivo) |
+interesse (/aplicar) | aplicada (/feito na tarefa) | descartada (/descartar).
+"""
+
+import re
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+
+from src.email_reader import AlertaVagas
+from src.linkedin import Vaga
+from src.llm.base import sem_acento
+
+
+@dataclass
+class ResultadoVagas:
+    alertas: int = 0        # alertas novos gravados
+    novas: int = 0          # vagas inéditas que passaram pelo pré-filtro
+    filtradas: int = 0      # vagas inéditas barradas pelo pré-filtro
+    repetidas: int = 0      # vagas que já tinham vindo em outro alerta
+
+
+@dataclass
+class VagaSalva:
+    numero: int
+    linkedin_id: str
+    titulo: str
+    empresa: str
+    local: str
+    easy_apply: bool
+    link: str
+    conta: str
+    recebida_em: datetime
+    nota: int | None
+    provedor: str | None
+    status: str
+    motivo: str | None
+    tarefa_id: int | None
+
+
+def _normal(texto: str) -> str:
+    return " ".join(sem_acento(texto or "").lower().split())
+
+
+def _tem_termo(texto: str, termo: str) -> bool:
+    """Termo inteiro no texto, sem diferença de acento ou maiúscula ("sr" casa "Sr." e não "Srta")."""
+    termo = _normal(termo)
+    return bool(termo) and re.search(rf"(?<!\w){re.escape(termo)}(?!\w)", _normal(texto)) is not None
+
+
+def motivo_filtro(vaga: Vaga, cfg: dict) -> str | None:
+    """Por que a vaga não vai para a IA nem para o relatório, ou None se ela passa."""
+    pre = (cfg.get("vagas") or {}).get("pre_filtro") or {}
+    for termo in pre.get("excluir_titulo") or []:
+        if _tem_termo(vaga.titulo, termo):
+            return f"título com {termo!r}"
+    for empresa in pre.get("excluir_empresas") or []:
+        if _tem_termo(vaga.empresa, empresa):
+            return f"empresa {empresa!r}"
+    locais = pre.get("locais") or []
+    if locais and not any(_tem_termo(vaga.local, local) for local in locais):
+        return f"local fora da lista ({vaga.local or 'sem local'})"
+    return None
+
+
+def registrar(conn: sqlite3.Connection, alertas: list[AlertaVagas], cfg: dict,
+              resultado: ResultadoVagas | None = None) -> ResultadoVagas:
+    """Grava as vagas dos alertas ainda não processados. Rodar de novo não duplica nada."""
+    resultado = resultado or ResultadoVagas()
+    for alerta in alertas:
+        if conn.execute("SELECT 1 FROM emails WHERE conta = ? AND message_id = ?",
+                        (alerta.conta, alerta.message_id)).fetchone():
+            continue
+        with conn:
+            for vaga in alerta.vagas:
+                motivo = motivo_filtro(vaga, cfg)
+                cur = conn.execute(
+                    "INSERT OR IGNORE INTO vagas (linkedin_id, titulo, empresa, local, easy_apply, link, conta, "
+                    "message_id, recebida_em, status, motivo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (vaga.linkedin_id, vaga.titulo, vaga.empresa or None, vaga.local or None, int(vaga.easy_apply),
+                     vaga.link, alerta.conta, alerta.message_id, alerta.data.isoformat(),
+                     "filtrada" if motivo else "nova", motivo),
+                )
+                if cur.rowcount == 0:
+                    resultado.repetidas += 1
+                elif motivo:
+                    resultado.filtradas += 1
+                else:
+                    resultado.novas += 1
+            conn.execute(
+                "INSERT INTO emails (conta, message_id, conversa, remetente, assunto, data, enviado, categoria, "
+                "titulo, aderencia) VALUES (?, ?, ?, ?, ?, ?, 0, 'vagas', ?, 0)",
+                (alerta.conta, alerta.message_id, alerta.message_id, alerta.remetente, alerta.assunto,
+                 alerta.data.isoformat(), f"{len(alerta.vagas)} vaga(s)"),
+            )
+        resultado.alertas += 1
+    return resultado
+
+
+def _vaga(linha: sqlite3.Row) -> VagaSalva:
+    return VagaSalva(
+        numero=linha["numero"], linkedin_id=linha["linkedin_id"], titulo=linha["titulo"],
+        empresa=linha["empresa"] or "", local=linha["local"] or "", easy_apply=bool(linha["easy_apply"]),
+        link=linha["link"], conta=linha["conta"], recebida_em=datetime.fromisoformat(linha["recebida_em"]),
+        nota=linha["nota"], provedor=linha["provedor"], status=linha["status"], motivo=linha["motivo"],
+        tarefa_id=linha["tarefa_id"],
+    )
+
+
+def obter(conn: sqlite3.Connection, numero: int) -> VagaSalva | None:
+    linha = conn.execute("SELECT * FROM vagas WHERE numero = ?", (numero,)).fetchone()
+    return _vaga(linha) if linha else None
+
+
+def listar(conn: sqlite3.Connection, desde: datetime | None = None,
+           status: tuple[str, ...] = ("nova", "interesse")) -> list[VagaSalva]:
+    """Vagas recebidas desde a data, das melhores notas para as piores (sem nota por último)."""
+    marcadores = ", ".join("?" * len(status))
+    sql = f"SELECT * FROM vagas WHERE status IN ({marcadores})"
+    parametros: list = list(status)
+    if desde is not None:
+        sql += " AND recebida_em >= ?"
+        parametros.append(desde.isoformat())
+    sql += " ORDER BY nota IS NULL, nota DESC, recebida_em DESC, numero DESC"
+    return [_vaga(l) for l in conn.execute(sql, parametros)]
+
+
+def sem_nota(conn: sqlite3.Connection) -> list[VagaSalva]:
+    """Vagas novas que ainda não passaram pela IA (etapa 9.3)."""
+    return [_vaga(l) for l in conn.execute("SELECT * FROM vagas WHERE status = 'nova' AND nota IS NULL "
+                                           "ORDER BY numero")]

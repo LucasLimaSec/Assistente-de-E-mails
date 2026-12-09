@@ -1,0 +1,80 @@
+# Gabarito das vagas de cada alerta do LinkedIn (fixtures anonimizadas com scripts/anonimizar_alerta.py).
+# Conferido à mão contra os e-mails originais. ⚡ = easy_apply.
+
+linkedin_01.eml:
+  - {id: '4491567862', titulo: Analista SOC N1 ou N2, empresa: Hays, local: Brasil (Remoto), easy_apply: true}
+  - {id: '4490852273', titulo: analista de SOC, empresa: People IT Tecnologia | Terceirização de Profissionais de TI, local: Brasil (Remoto), easy_apply: false}
+  - {id: '4490851346', titulo: Analista de Segurança Cibernética, empresa: Perkons S/A, local: 'Pinhais, PR (Presencial)', easy_apply: false}
+  - {id: '4491580251', titulo: Analista SOC – N2, empresa: Hays, local: Brasil (Remoto), easy_apply: true}
+  - {id: '4487010791', titulo: Junior Cyber Security Analyst - Remote Work | REF#308612, empresa: BairesDev, local: Curitiba e Região (Remoto), easy_apply: false}
+  - {id: '4491597971', titulo: Analista de Cyber Security - Trabalho Remoto | REF#310309, empresa: BairesDev, local: 'Curitiba, PR (Remoto)', easy_apply: false}
+  - {id: '4491490563', titulo: Course Assistant Internship, empresa: Aspen Publishing, local: 'Burlington, MA (Remoto)', easy_apply: false}
+  - {id: '4489528212', titulo: Intern, empresa: Oakridge, local: 'Nova York, NY (Remoto)', easy_apply: true}
+  - {id: '4491732939', titulo: Backend Developer Intern, empresa: Retable, local: Kingston upon Thames, easy_apply: false}
+  - {id: '4492005192', titulo: Ai Game Developer Intern, empresa: Realdini Studios Sweden, local: Greater Gothenburg Metropolitan Area (Remoto), easy_apply: true}
+linkedin_02.eml:
+  - {id: '4493832779', titulo: Analista de Segurança da Informação Júnior, empresa: Junto Seguros, local: 'Curitiba, PR (Híbrido)', easy_apply: false}
+  - {id: '4493862131', titulo: Analista de Cibersegurança Júnior, empresa: Claranet Brasil, local: 'Barueri, SP (Híbrido)', easy_apply: false}
+  - {id: '4495506910', titulo: Analista de Segurança da Informação JR, empresa: SONDA, local: 'Mato Grosso, Brasil', easy_apply: false}
+  - {id: '4495559230', titulo: Analista de Segurança da Informação, empresa: Workana, local: São Paulo e Região (Híbrido), easy_apply: false}
+  - {id: '4495529947', titulo: Cyber Security Spec IV (AppSec), empresa: Santander Brasil, local: 'São Paulo, SP', easy_apply: false}
+  - {id: '4495069409', titulo: ANALISTA DE SEGURANÇA DE TI, empresa: GAM Distribuidora, local: 'Tubarão, SC', easy_apply: false}
+  - {id: '4495090168', titulo: Software Engineer 100% Remote, empresa: Remote Hunter, local: Estados Unidos (Remoto), easy_apply: false}
+  - {id: '4301427546', titulo: 'Software Engineer, Security (all levels)', empresa: Render, local: Estados Unidos (Remoto), easy_apply: false}
+  - {id: '4495575748', titulo: 2027 Computer Systems Intern, empresa: Northrop Grumman, local: 'Redondo Beach, CA (Presencial)', easy_apply: false}
+  - {id: '4495559137', titulo: Code Audit Intern, empresa: Contezy, local: Estados Unidos (Remoto), easy_apply: false}
+linkedin_03.eml:
+  - {id: '4486287901', titulo: Analista de Segurança Júnior, empresa: 'NTT DATA, Inc.', local: 'São Paulo, Brasil', easy_apply: false}
+  - {id: '4494266679', titulo: Analista de SOC, empresa: OnSecure, local: 'São Paulo, SP (Presencial)', easy_apply: true}
+  - {id: '4487369168', titulo: SOC Detection Engineer, empresa: Mars, local: 'Guararema, SP (Híbrido)', easy_apply: false}
+  - {id: '4431537334', titulo: 'Consultant, DFIR, Reactive Services (Unit 42) – LATAM', empresa: Palo Alto Networks, local: 'São Paulo, SP (Remoto)', easy_apply: false}
+  - {id: '4486265134', titulo: Especialista em Inteligência de Ameaças e Segurança, empresa: Cielo, local: 'Barueri, SP (Híbrido)', easy_apply: false}
+  - {id: '4488437396', titulo: Analista Segurança da Informação Sr., empresa: GrupoSC Distribuidora de Medicamentos, local: 'São Paulo, SP', easy_apply: false}
+  - {id: '4495610086', titulo: Security engineer intern, empresa: Bending Spoons, local: Polônia (Remoto), easy_apply: false}
+  - {id: '4495601482', titulo: Security engineer intern, empresa: Bending Spoons, local: Espanha (Remoto), easy_apply: false}
+  - {id: '4496053816', titulo: Software Engineering Intern, empresa: TaskVerse, local: Estados Unidos (Remoto), easy_apply: false}
+  - {id: '4494250473', titulo: Private Equity Intern, empresa: Wall Street Oasis, local: Estados Unidos (Remoto), easy_apply: true}
+linkedin_04.eml:
+  - {id: '4493832779', titulo: Analista de Segurança da Informação Júnior, empresa: Junto Seguros, local: 'Curitiba, Paraná, Brasil', easy_apply: false}
+  - {id: '4494174383', titulo: Analista de Ciberinteligencia 100% remoto, empresa: SEGULA Technologies, local: 'Vitoria, Acre, Brasil', easy_apply: false}
+  - {id: '4494752906', titulo: Analista Junior, empresa: SEK Security Ecosystem Knowledge, local: 'São Paulo, São Paulo, Brasil', easy_apply: false}
+  - {id: '4494532343', titulo: Analista de Segurança da Informação - Nível 1, empresa: AIM7 Cibersegurança, local: 'São Paulo, São Paulo, Brasil', easy_apply: true}
+  - {id: '4496212359', titulo: Security Operations Jr - DevSecOps, empresa: Frete.com, local: Brasil, easy_apply: false}
+  - {id: '4493862131', titulo: Analista de Cibersegurança Júnior, empresa: Claranet Brasil, local: 'Barueri, São Paulo, Brasil', easy_apply: false}
+linkedin_05.eml:
+  - {id: '4498285224', titulo: AI Security Testing Analyst, empresa: Alignerr, local: 'São Paulo, SP (Remoto)', easy_apply: false}
+linkedin_06.eml:
+  - {id: '4497343566', titulo: ANALISTA DE SEGURANCA DA INFORMACAO JR, empresa: Fundação Butantan, local: 'São Paulo, SP (Presencial)', easy_apply: false}
+  - {id: '4480479204', titulo: Assistente de Segurança da Informação (SOC)., empresa: PagBank, local: 'São Paulo, SP (Presencial)', easy_apply: false}
+  - {id: '4488214923', titulo: Cyber Security Analyst – Red Team (Pleno), empresa: Hotmart, local: 'São Paulo, SP (Híbrido)', easy_apply: false}
+  - {id: '4488213933', titulo: Cyber Security Analyst – Red Team (Pleno), empresa: Hotmart, local: 'Belo Horizonte, MG (Híbrido)', easy_apply: false}
+  - {id: '4495722401', titulo: Analista de Segurança da Informação Junior (Governança de Segurança), empresa: AllEasy, local: São Paulo e Região (Híbrido), easy_apply: true}
+  - {id: '4495743655', titulo: 22608-Analista de Segurança de Banco de Dados JR, empresa: Hitss Brasil, local: 'Brasília, DF (Presencial)', easy_apply: false}
+linkedin_07.eml:
+  - {id: '4497359735', titulo: Analista de Segurança da Informação - DevSecOps, empresa: Grupo Nexxees, local: 'Florianópolis, SC (Presencial)', easy_apply: false}
+  - {id: '4497343566', titulo: ANALISTA DE SEGURANCA DA INFORMACAO JR, empresa: Fundação Butantan, local: 'São Paulo, SP (Presencial)', easy_apply: false}
+  - {id: '4497676799', titulo: APPSEC/DevSecOps | Mid(Remote), empresa: AI/R, local: Brasil (Remoto), easy_apply: false}
+  - {id: '4497317838', titulo: Engenheiro de Segurança - Trabalho Remoto, empresa: BairesDev, local: Brasil (Remoto), easy_apply: false}
+  - {id: '4480479204', titulo: Assistente de Segurança da Informação (SOC)., empresa: PagBank, local: 'São Paulo, SP (Presencial)', easy_apply: false}
+  - {id: '4497133571', titulo: APPSEC/DevSecOps | Mid, empresa: Jobgether, local: Brasil (Remoto), easy_apply: true}
+linkedin_08.eml:
+  - {id: '4497343566', titulo: ANALISTA DE SEGURANCA DA INFORMACAO JR, empresa: Fundação Butantan, local: 'São Paulo, SP (Presencial)', easy_apply: false}
+  - {id: '4480479204', titulo: Assistente de Segurança da Informação (SOC)., empresa: PagBank, local: 'São Paulo, SP (Presencial)', easy_apply: false}
+  - {id: '4488214923', titulo: Cyber Security Analyst – Red Team (Pleno), empresa: Hotmart, local: 'São Paulo, SP (Híbrido)', easy_apply: false}
+  - {id: '4497384982', titulo: Cybersecurity Expert, empresa: Turing, local: Brasil (Remoto), easy_apply: true}
+  - {id: '4488213933', titulo: Cyber Security Analyst – Red Team (Pleno), empresa: Hotmart, local: 'Belo Horizonte, MG (Híbrido)', easy_apply: false}
+  - {id: '4495743655', titulo: 22608-Analista de Segurança de Banco de Dados JR, empresa: Hitss Brasil, local: 'Brasília, DF (Presencial)', easy_apply: false}
+linkedin_09.eml:
+  - {id: '4499463500', titulo: Offensive Security Analyst, empresa: LANDtech, local: 'São Paulo, SP', easy_apply: false}
+  - {id: '4496813341', titulo: Analista de SOC 12x36, empresa: Shield Security, local: 'Belo Horizonte, MG (Presencial)', easy_apply: true}
+  - {id: '4499474668', titulo: Analista de Suporte Monitoramento SOC, empresa: Digisystem, local: 'São Paulo, SP (Presencial)', easy_apply: false}
+  - {id: '4496488823', titulo: Consultor(a) Oracle ATG Cloud Júnior, empresa: EBS-IT, local: Brasil (Remoto), easy_apply: false}
+  - {id: '4496847975', titulo: Analista de Cibersegurança - Paulínia, empresa: Grupo LSL, local: 'Paulínia, SP (Presencial)', easy_apply: false}
+  - {id: '4498643594', titulo: Analista de AppSec Pleno (BRL 6K/mês CLT + benefícios), empresa: NOUS LATAM, local: 'São Paulo, SP (Híbrido)', easy_apply: false}
+  - {id: '4498644307', titulo: Engenheiro de Segurança - Trabalho Remoto, empresa: BairesDev, local: Brasil (Remoto), easy_apply: false}
+linkedin_10.eml:
+  - {id: '4500201524', titulo: Analista de Segurança da Informação Júnior | Porto Velho/RO, empresa: Servix, local: 'Porto Velho, RO (Híbrido)', easy_apply: false}
+  - {id: '4497447247', titulo: INCIDENT RESPONSE SPECIALIST - CYBERSECURITY, empresa: Stellantis South America, local: 'São Paulo, SP (Híbrido)', easy_apply: true}
+  - {id: '4500081337', titulo: ANALISTA SEGURANCA JR, empresa: Stefanini Brasil, local: 'Rio de Janeiro, RJ', easy_apply: true}
+  - {id: '4500207997', titulo: Consultor de Cibersegurança, empresa: Jobbol, local: 'Curitiba, PR (Remoto)', easy_apply: false}
+  - {id: '4500222518', titulo: Consultor de Cibersegurança, empresa: Jobbol, local: 'Goiânia, GO (Remoto)', easy_apply: false}
