@@ -213,7 +213,10 @@ docker compose run --rm assistente-email python main.py --resumo-semanal --dry-r
 | `/andamento 12`, `/aguardando 12`, `/afazer 12` | Move entre as colunas |
 | `/nova Ligar para o contador` | Cria uma tarefa (`/nova ! texto` = prioridade alta) |
 | `/rascunho 12` | Rascunho de resposta, gerado pela IA na hora e guardado (`/rascunho 12 novo` gera outro) |
-| `/semana` | Resumo da semana até agora |
+| `/vagas` | Vagas abertas dos últimos `vagas.dias_validade` dias, das melhores notas (`/vagas todas` inclui as de nota baixa e as barradas pelo pré-filtro, com o motivo) |
+| `/aplicar v31` | Cria a tarefa "Candidatar-se a ..." com o link da vaga; `/feito` nessa tarefa marca a vaga como aplicada |
+| `/descartar v30` | Tira a vaga das listas (aceita várias: `/descartar v30 v29`); `/aplicar` a traz de volta |
+| `/semana` | Resumo da semana até agora (com as vagas recebidas, com interesse e aplicadas) |
 | Texto livre | Vira nota do dia e aparece em "Feito" no próximo relatório |
 
 O bot responde só ao `TELEGRAM_CHAT_ID`; mensagens de qualquer outro chat são ignoradas. Para o `/rascunho`, o e-mail é relido da caixa de entrada na hora (o corpo nunca fica salvo no banco).
@@ -328,7 +331,7 @@ O plano completo, as decisões e as convenções do projeto estão no [`CLAUDE.m
 - [x] **Fase 6 – Telegram (comandos)**: `/feito`, `/nova`, `/quadro`, `/rascunho`, notas, agenda e resumo semanal
 - [x] **Fase 7 – Agendamento**: execução automática, logs e aviso de falha
 - [ ] **Fase 8 – Extras**: IA no PC de mesa e resumo em áudio
-- [ ] **Fase 9 – Vagas do LinkedIn**: alertas de vagas no relatório, com nota, `/vagas`, `/aplicar` e `/descartar` (em andamento: config, banco v3, leitura dos alertas, nota da IA e seção no relatório prontos)
+- [ ] **Fase 9 – Vagas do LinkedIn**: alertas de vagas no relatório, com nota, `/vagas`, `/aplicar` e `/descartar` (em andamento: config, banco v3, leitura dos alertas, nota da IA, seção no relatório e comandos prontos; falta a semana de uso no servidor)
 
 ## Licença
 

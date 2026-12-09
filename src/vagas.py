@@ -146,3 +146,71 @@ def gravar_notas(conn: sqlite3.Connection, notas: list[tuple[int, int, str]]) ->
     with conn:
         conn.executemany("UPDATE vagas SET nota = ?, provedor = ? WHERE numero = ?",
                          [(nota, provedor, numero) for numero, nota, provedor in notas])
+
+
+# --- comandos (/vagas, /aplicar, /descartar) e resumo semanal -----------------------------------
+
+def para_comando(conn: sqlite3.Connection, desde: datetime, nota_minima: int,
+                 todas: bool = False) -> tuple[list[VagaSalva], int]:
+    """Vagas do /vagas recebidas desde a data e quantas ficaram de fora (só aparecem no /vagas todas).
+
+    /vagas: as de interesse e as novas com nota >= nota_minima ou ainda sem nota.
+    /vagas todas: inclui as novas de nota baixa e as barradas pelo pré-filtro.
+    """
+    candidatas = listar(conn, desde, status=("nova", "interesse", "filtrada"))
+
+    def visivel(v: VagaSalva) -> bool:
+        return v.status == "interesse" or (v.status == "nova" and (v.nota is None or v.nota >= nota_minima))
+
+    mostradas = [v for v in candidatas if todas or visivel(v)]
+    return mostradas, len(candidatas) - len(mostradas)
+
+
+def titulo_tarefa(vaga: VagaSalva) -> str:
+    return f"Candidatar-se a {vaga.titulo}" + (f" ({vaga.empresa})" if vaga.empresa else "")
+
+
+def marcar_interesse(conn: sqlite3.Connection, numero: int, tarefa_id: int) -> None:
+    with conn:
+        conn.execute("UPDATE vagas SET status = 'interesse', tarefa_id = ? WHERE numero = ?", (tarefa_id, numero))
+
+
+def descartar(conn: sqlite3.Connection, numero: int) -> None:
+    with conn:
+        conn.execute("UPDATE vagas SET status = 'descartada' WHERE numero = ?", (numero,))
+
+
+def sincronizar_tarefa(conn: sqlite3.Connection, tarefa_id: int, coluna: str) -> list[int]:
+    """Tarefa de vaga em Feito marca a vaga como aplicada; reaberta, a vaga volta a 'interesse'.
+
+    Devolve os números das vagas que mudaram.
+    """
+    de, para = ("interesse", "aplicada") if coluna == "feito" else ("aplicada", "interesse")
+    numeros = [l["numero"] for l in conn.execute("SELECT numero FROM vagas WHERE tarefa_id = ? AND status = ?",
+                                                 (tarefa_id, de))]
+    if numeros:
+        with conn:
+            conn.execute("UPDATE vagas SET status = ? WHERE tarefa_id = ? AND status = ?", (para, tarefa_id, de))
+    return numeros
+
+
+@dataclass
+class Semana:
+    recebidas: int = 0       # vagas que chegaram na semana (inclusive as filtradas)
+    interesse: int = 0       # com /aplicar e tarefa ainda aberta
+    aplicadas: int = 0       # tarefa da vaga concluída na semana
+
+
+def da_semana(conn: sqlite3.Connection, desde: datetime) -> Semana:
+    semana = Semana()
+    for linha in conn.execute("SELECT v.recebida_em, v.status, t.concluida_em FROM vagas v "
+                              "LEFT JOIN tarefas t ON t.id = v.tarefa_id"):
+        # Datas comparadas em Python: podem vir com fusos diferentes.
+        if datetime.fromisoformat(linha["recebida_em"]) >= desde:
+            semana.recebidas += 1
+        if linha["status"] == "interesse":
+            semana.interesse += 1
+        elif (linha["status"] == "aplicada" and linha["concluida_em"]
+              and datetime.fromisoformat(linha["concluida_em"]) >= desde):
+            semana.aplicadas += 1
+    return semana

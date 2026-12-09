@@ -237,7 +237,8 @@ def test_secao_de_vagas_no_formato_do_plano():
             " – Banco X · São Paulo, SP (Híbrido)\n"
             'v28 · 8/10 <a href="https://www.linkedin.com/jobs/view/4028/">Analista de Segurança 28</a>'
             " – Banco X · São Paulo, SP (Híbrido) ⚡\n") in texto
-    assert "+4 vagas" in texto
+    assert "+4 vagas · /vagas" in texto
+    assert "<i>Comandos: /feito N · /aplicar v31 · /vagas · /ajuda</i>" in texto
     # Depois das oportunidades e antes do foco do dia.
     assert texto.index("🎯 VAGAS") < texto.index("Comandos")
 
@@ -249,11 +250,12 @@ def test_vagas_limitadas_e_sem_nota_alta():
     texto = report.montar(DadosRelatorio(QUA, QUA, colunas(), vagas=[], vagas_novas=1))
     assert "🎯 VAGAS (1 nova)</b>\nNenhuma com nota alta hoje.\n+1 vaga" in texto and "1 vaga nova" in texto
     assert "🎯" not in report.montar(DadosRelatorio(QUA, QUA, colunas()))
+    assert report.linha_vaga(vaga(3, None)).startswith("v3 · –/10 ")
 
 
 def test_vaga_com_html_no_titulo_nao_quebra_o_link():
     v = report.Vaga(1, 'Dev <b>"Sr"</b> & Cia', "A&B <Ltda>", "", 'https://x.example/?a=1&b="2"', 7)
-    linha = report._linha_vaga(v)
+    linha = report.linha_vaga(v)
     assert linha == ('v1 · 7/10 <a href="https://x.example/?a=1&amp;b=&quot;2&quot;">'
                      "Dev &lt;b&gt;&quot;Sr&quot;&lt;/b&gt; &amp; Cia</a> – A&amp;B &lt;Ltda&gt;")
 

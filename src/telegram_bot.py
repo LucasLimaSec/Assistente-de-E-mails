@@ -107,6 +107,12 @@ def montar_aplicacao(cfg: dict, extras: list[tuple[str, str, object]] | None = N
     async def semana(update, context):
         await _responder(update, await asyncio.to_thread(_com_banco, cfg, comandos.semana, cfg, _agora(cfg)))
 
+    def vagas_handler(funcao):
+        async def handler(update, context):
+            texto = await asyncio.to_thread(_com_banco, cfg, funcao, cfg, context.args, _agora(cfg))
+            await _responder(update, texto)
+        return handler
+
     async def nota(update, context):
         texto = update.effective_message.text or ""
         await _responder(update, await asyncio.to_thread(_com_banco, cfg, comandos.nota, texto, _agora(cfg)))
@@ -134,6 +140,9 @@ def montar_aplicacao(cfg: dict, extras: list[tuple[str, str, object]] | None = N
             BotCommand("afazer", "devolve a tarefa N para A Fazer"),
             BotCommand("nova", "cria uma tarefa"),
             BotCommand("rascunho", "rascunho de resposta da tarefa N"),
+            BotCommand("vagas", "vagas abertas, das melhores notas"),
+            BotCommand("aplicar", "cria a tarefa de candidatura da vaga vN"),
+            BotCommand("descartar", "tira a vaga vN das listas"),
             BotCommand("semana", "resumo da semana"),
             *(BotCommand(nome, descricao) for nome, descricao, _ in extras),
             BotCommand("ajuda", "lista os comandos"),
@@ -149,6 +158,8 @@ def montar_aplicacao(cfg: dict, extras: list[tuple[str, str, object]] | None = N
     app.add_handler(CommandHandler("quadro", quadro, filters=so_meu_chat))
     app.add_handler(CommandHandler("semana", semana, filters=so_meu_chat))
     app.add_handler(CommandHandler("rascunho", rascunho, filters=so_meu_chat))
+    for nome, funcao in (("vagas", comandos.vagas), ("aplicar", comandos.aplicar), ("descartar", comandos.descartar)):
+        app.add_handler(CommandHandler(nome, vagas_handler(funcao), filters=so_meu_chat))
     for nome, _, handler in extras:
         app.add_handler(CommandHandler(nome, handler, filters=so_meu_chat))
     app.add_handler(MessageHandler(so_meu_chat & filters.COMMAND, desconhecido))

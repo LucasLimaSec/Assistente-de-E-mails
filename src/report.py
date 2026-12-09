@@ -27,7 +27,7 @@ class Vaga:
     empresa: str
     local: str
     link: str
-    nota: int
+    nota: int | None                      # None: ainda sem nota (só no /vagas)
     easy_apply: bool = False
 
 
@@ -89,12 +89,14 @@ def montar(dados: DadosRelatorio, max_itens: int = 5, max_oportunidades: int = 5
     if dados.avisos:
         partes.append("\n".join(f"⚠️ {escape(a)}" for a in dados.avisos))
     if dados.comandos:
-        partes.append(linha_comandos(a_fazer))
+        partes.append(linha_comandos(a_fazer, dados.vagas[0].numero if dados.vagas else None))
     return "\n\n".join(partes)
 
 
-def linha_comandos(a_fazer: list[Tarefa]) -> str:
+def linha_comandos(a_fazer: list[Tarefa], vaga: int | None = None) -> str:
     numero = a_fazer[0].id if a_fazer else "N"
+    if vaga is not None:
+        return f"<i>Comandos: /feito {numero} · /aplicar v{vaga} · /vagas · /ajuda</i>"
     return f"<i>Comandos: /feito {numero} · /nova texto · /quadro · /ajuda</i>"
 
 
@@ -140,19 +142,20 @@ def _secao_vagas(dados: DadosRelatorio, maximo: int) -> str:
     """Melhores vagas com o título como link; as de nota baixa só entram na contagem do "+N"."""
     n = dados.vagas_novas
     titulo = f"🎯 VAGAS ({n} nova{'s' if n > 1 else ''})"
-    linhas = [_linha_vaga(v) for v in dados.vagas[:maximo]]
+    linhas = [linha_vaga(v) for v in dados.vagas[:maximo]]
     resto = n - len(linhas)
     if not linhas:
         linhas.append("Nenhuma com nota alta hoje.")
     if resto > 0:
-        linhas.append(f"+{resto} vaga{'s' if resto > 1 else ''}")
+        linhas.append(f"+{resto} vaga{'s' if resto > 1 else ''} · /vagas")
     return f"<b>{titulo}</b>\n" + "\n".join(linhas)
 
 
-def _linha_vaga(v: Vaga) -> str:
+def linha_vaga(v: Vaga) -> str:
     link = f'<a href="{escape(v.link, quote=True)}">{escape(v.titulo)}</a>'
     detalhe = " · ".join(escape(x) for x in (v.empresa, v.local) if x)
-    return f"v{v.numero} · {v.nota}/10 {link}" + (f" – {detalhe}" if detalhe else "") + (" ⚡" if v.easy_apply else "")
+    nota = "–" if v.nota is None else v.nota
+    return f"v{v.numero} · {nota}/10 {link}" + (f" – {detalhe}" if detalhe else "") + (" ⚡" if v.easy_apply else "")
 
 
 def _secao(titulo: str, linhas: list[str], maximo: int, nome_resto: str = "tarefa(s)") -> str:
