@@ -33,6 +33,22 @@ oportunidades:
   perfil_env: PERFIL_OPORTUNIDADES   # variável do .env com seu perfil profissional
   max_no_relatorio: 5
 
+# Alertas de vagas: cada vaga do e-mail vira uma linha na seção "🎯 Vagas" do relatório.
+# Fase 9 em andamento: por enquanto só config e banco; a leitura dos alertas vem na etapa 9.2.
+vagas:
+  enabled: true
+  fontes:                         # confirmar os endereços com --emails --descartados
+    - "jobalerts-noreply@linkedin.com"
+  perfil_env: PERFIL_VAGAS        # cargo, nível e área; vazio = usa o perfil de oportunidades
+  max_no_relatorio: 5
+  nota_minima: 5                  # abaixo disso só aparece em /vagas todas
+  dias_validade: 14               # /vagas mostra as dos últimos N dias
+  lote: 10                        # vagas por chamada à IA (só título, empresa e local)
+  pre_filtro:                     # descartadas sem passar pela IA
+    excluir_titulo: []            # ex.: ["estágio", "sênior"]
+    excluir_empresas: []          # ex.: o empregador atual
+    locais: []                    # vazio = qualquer local; ex.: ["São Paulo", "Remoto"]
+
 kanban:
   dias_para_atraso: 3             # dias úteis parada em A Fazer
   max_itens_por_coluna: 5

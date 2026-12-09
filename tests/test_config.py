@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from src.config import caminho_banco, carregar_config, validar_config
+from src.config import caminho_banco, carregar_config, perfil_vagas, validar_config
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -39,8 +39,36 @@ def test_banco_relativo_a_pasta_do_config(cfg):
     (lambda c: c["llm"]["ollama"].pop("model"), "llm.ollama.model"),
     (lambda c: c["llm"].update(provider="claude", claude={}), "llm.claude.model"),
     (lambda c: c["oportunidades"].update(fontes="@99freelas.com.br"), "oportunidades.fontes"),
+    (lambda c: c["vagas"].update(fontes="jobalerts-noreply@linkedin.com"), "vagas.fontes"),
+    (lambda c: c["vagas"].update(fontes=[]), "vagas.fontes"),
+    (lambda c: c["vagas"].update(enabled="sim"), "vagas.enabled"),
+    (lambda c: c["vagas"].update(nota_minima=11), "vagas.nota_minima"),
+    (lambda c: c["vagas"].update(nota_minima=-1), "vagas.nota_minima"),
+    (lambda c: c["vagas"].update(max_no_relatorio=0), "vagas.max_no_relatorio"),
+    (lambda c: c["vagas"].update(dias_validade="14"), "vagas.dias_validade"),
+    (lambda c: c["vagas"].update(lote=0), "vagas.lote"),
+    (lambda c: c["vagas"]["pre_filtro"].update(locais="Remoto"), "vagas.pre_filtro.locais"),
+    (lambda c: c.update(vagas=["linkedin"]), "vagas deve ser uma seção"),
 ])
 def test_detecta_erros(cfg, alterar, trecho_do_erro):
     alterar(cfg)
     erros = validar_config(cfg)
     assert any(trecho_do_erro in e for e in erros), erros
+
+
+def test_vagas_e_opcional(cfg):
+    del cfg["vagas"]
+    assert validar_config(cfg) == []
+
+
+def test_vagas_desligada_aceita_fontes_vazias(cfg):
+    cfg["vagas"].update(enabled=False, fontes=[])
+    assert validar_config(cfg) == []
+
+
+def test_perfil_vagas_usa_o_proprio_ou_o_de_oportunidades(cfg, monkeypatch):
+    monkeypatch.setenv("PERFIL_OPORTUNIDADES", "Python, automação")
+    monkeypatch.delenv("PERFIL_VAGAS", raising=False)
+    assert perfil_vagas(cfg) == "Python, automação"
+    monkeypatch.setenv("PERFIL_VAGAS", "  Analista de segurança júnior  ")
+    assert perfil_vagas(cfg) == "Analista de segurança júnior"

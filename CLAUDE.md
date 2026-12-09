@@ -324,3 +324,9 @@ Regras que o config impõe sobre a IA: `vip` vira sempre tarefa Alta; e-mail de 
 - **Saúde**: batimento em `data/batimento` a cada 5 min; healthcheck do compose falha se tiver mais de 15 min. `/status` no bot mostra as últimas execuções e os próximos horários.
 - **Atenção**: com o serviço no ar, não rode `--bot` em paralelo (dois `getUpdates` com o mesmo token dão conflito). Os outros comandos avulsos podem rodar com `docker compose run`.
 
+## 19. Vagas do LinkedIn (Fase 9, em andamento desde 09/12/2026)
+
+Plano completo no documento "Plano: Vagas do LinkedIn no Assistente de E-mails". Os alertas de vagas viram a seção 🎯 Vagas do relatório, com nota de 0 a 10 dada na análise da madrugada; `/vagas`, `/aplicar vN` e `/descartar vN` levam a escolhida para o quadro. Só lê e-mail: nada acessa o site do LinkedIn.
+
+- **Etapa 9.1 (config e banco)**: seção `vagas` no config.yaml (fontes, `nota_minima`, `dias_validade`, `lote`, `pre_filtro`), validada só quando existe. `PERFIL_VAGAS` no `.env`; vazio usa o `PERFIL_OPORTUNIDADES`. Banco v3 com a tabela `vagas` (número fixo `vN`, `linkedin_id` único para não repetir, status nova/filtrada/interesse/aplicada/descartada); bancos v1 e v2 migram sozinhos. `--check` mostra o perfil e as fontes de vagas.
+- **Próximas**: 9.0 alertas reais anonimizados como fixtures; 9.2 extração (`linkedin.py`, desvio na coleta); 9.3 nota da IA; 9.4 relatório; 9.5 comandos; 9.6 produção no I5.

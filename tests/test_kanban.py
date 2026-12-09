@@ -322,7 +322,7 @@ def test_fluxo_registra_falha(conn):
 def test_migra_banco_da_versao_1(tmp_path):
     caminho = tmp_path / "v1.db"
     antigo = sqlite3.connect(caminho)
-    antigo.executescript(storage.SCHEMA.replace(
+    antigo.executescript(storage.SCHEMA.replace(storage.SCHEMA_VAGAS, "").replace(
         "    categoria   TEXT,               -- tarefa | oportunidade | informativo (resultado da análise)\n"
         "    titulo      TEXT,               -- título dado pela análise (oportunidades e informativos)\n"
         "    aderencia   INTEGER NOT NULL DEFAULT 0,\n", ""))
@@ -336,4 +336,5 @@ def test_migra_banco_da_versao_1(tmp_path):
     assert {"categoria", "titulo", "aderencia"} <= colunas
     assert conn.execute("PRAGMA user_version").fetchone()[0] == storage.VERSAO_SCHEMA
     assert conn.execute("SELECT texto FROM notas").fetchone()[0] == "mantida"
+    assert "vagas" in storage.tabelas(conn)
     conn.close()

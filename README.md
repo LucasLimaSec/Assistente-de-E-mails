@@ -87,6 +87,7 @@ cd Assistente-de-E-mails
 | `GMAIL_PESSOAL_SENHA_APP` | Conta Google > Segurança > Verificação em duas etapas > Senhas de app |
 | `GOOGLE_AGENDA_ICAL_URL` | Opcional. Google Agenda > Configurações da agenda > "Endereço secreto no formato iCal" |
 | `PERFIL_OPORTUNIDADES` | Seu perfil profissional em uma linha (áreas e tecnologias), usado para escolher as oportunidades de projetos |
+| `PERFIL_VAGAS` | Opcional. Cargos, níveis e áreas das vagas de emprego que você busca; vazio usa o `PERFIL_OPORTUNIDADES` |
 
 ### 3. Preencher o `.env`
 
@@ -314,6 +315,7 @@ O plano completo, as decisões e as convenções do projeto estão no [`CLAUDE.m
 - [x] **Fase 6 – Telegram (comandos)**: `/feito`, `/nova`, `/quadro`, `/rascunho`, notas, agenda e resumo semanal
 - [ ] **Fase 7 – Agendamento**: execução automática, logs e aviso de falha
 - [ ] **Fase 8 – Extras**: IA no PC de mesa e resumo em áudio
+- [ ] **Fase 9 – Vagas do LinkedIn**: alertas de vagas no relatório, com nota, `/vagas`, `/aplicar` e `/descartar` (em andamento: config e banco v3 prontos)
 
 ## Licença
 
