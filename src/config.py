@@ -34,6 +34,13 @@ def perfil(cfg: dict) -> str:
     return os.environ.get(variavel, "").strip() if variavel else ""
 
 
+def perfil_vagas(cfg: dict) -> str:
+    """Perfil para avaliar vagas de emprego (do .env); vazio = usa o perfil de oportunidades."""
+    variavel = (cfg.get("vagas") or {}).get("perfil_env")
+    texto = os.environ.get(variavel, "").strip() if variavel else ""
+    return texto or perfil(cfg)
+
+
 def validar_config(cfg: dict) -> list[str]:
     """Retorna a lista de erros encontrados (vazia se o config está ok)."""
     erros = []
@@ -95,6 +102,8 @@ def validar_config(cfg: dict) -> list[str]:
     if not isinstance(maximo, int) or maximo < 1:
         erros.append("oportunidades.max_no_relatorio deve ser um inteiro positivo")
 
+    erros += _validar_vagas(cfg.get("vagas"))
+
     llm = cfg.get("llm") or {}
     provedor, reserva = llm.get("provider"), llm.get("fallback", "none")
     if provedor not in PROVEDORES_LLM:
@@ -116,4 +125,35 @@ def validar_config(cfg: dict) -> list[str]:
     if provedor == "claude" and not (llm.get("claude") or {}).get("model"):
         erros.append("llm.claude.model não definido")
 
+    return erros
+
+
+def _validar_vagas(vagas) -> list[str]:
+    """Seção opcional `vagas` (alertas de vagas do LinkedIn)."""
+    if vagas is None:
+        return []
+    if not isinstance(vagas, dict):
+        return ["vagas deve ser uma seção (chave: valor)"]
+    erros = []
+    if not isinstance(vagas.get("enabled", False), bool):
+        erros.append("vagas.enabled deve ser true ou false")
+    fontes = vagas.get("fontes", [])
+    if not isinstance(fontes, list) or not all(isinstance(f, str) and f for f in fontes):
+        erros.append("vagas.fontes deve ser uma lista de endereços ou domínios")
+    elif vagas.get("enabled") and not fontes:
+        erros.append("vagas.fontes vazia com vagas.enabled: true")
+    for campo, minimo, maximo in (("max_no_relatorio", 1, None), ("nota_minima", 0, 10),
+                                  ("dias_validade", 1, None), ("lote", 1, None)):
+        valor = vagas.get(campo)
+        if (not isinstance(valor, int) or isinstance(valor, bool) or valor < minimo
+                or (maximo is not None and valor > maximo)):
+            faixa = f"entre {minimo} e {maximo}" if maximo is not None else f"maior ou igual a {minimo}"
+            erros.append(f"vagas.{campo} deve ser um inteiro {faixa}")
+    pre = vagas.get("pre_filtro") or {}
+    if not isinstance(pre, dict):
+        erros.append("vagas.pre_filtro deve ser uma seção (chave: valor)")
+    else:
+        for lista in ("excluir_titulo", "excluir_empresas", "locais"):
+            if not isinstance(pre.get(lista, []), list):
+                erros.append(f"vagas.pre_filtro.{lista} deve ser uma lista")
     return erros

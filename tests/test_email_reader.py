@@ -306,3 +306,45 @@ def test_sem_pasta_de_enviados_segue_normal():
     coleta, imap = rodar(com_enviados=False)
     assert coleta.enviados == [] and not coleta.erros and len(coleta.emails) == 2
     assert imap.abertas == [("INBOX", True)]
+
+
+# --- alertas de vagas ---------------------------------------------------------------------------
+
+CFG_VAGAS = {"enabled": True, "fontes": ["jobalerts-noreply@linkedin.com"]}
+
+
+def rodar_com_vagas(monkeypatch, arquivos, vagas_cfg=CFG_VAGAS):
+    for i, arquivo in enumerate(arquivos):
+        monkeypatch.setitem(CAIXA, f"3{i}", (f"30-Oct-2026 0{8 + i}:00:00 -0300", arquivo))
+    imap = FakeIMAP()
+    cfg = {"filtros": {}, "privacidade": {"max_caracteres_corpo": 1500}, "vagas": vagas_cfg}
+    coleta = Coleta()
+    coletar_conta(CONTA, PROPRIO, "senha", INICIO, FIM, cfg, coleta, conectar=lambda *a, **k: imap)
+    return coleta, imap
+
+
+def test_alerta_de_vagas_vai_para_a_lista_de_vagas(monkeypatch):
+    coleta, imap = rodar_com_vagas(monkeypatch, ["linkedin_06.eml", "linkedin_05.eml"])
+    assert [len(a.vagas) for a in coleta.alertas_vagas] == [6, 1]
+    alerta = coleta.alertas_vagas[0]
+    assert alerta.remetente == "jobalerts-noreply@linkedin.com"
+    assert alerta.message_id == "<alerta-vagas-6@linkedin.example>"
+    assert alerta.data == datetime(2026, 10, 30, 8, 0, tzinfo=BRT)
+    # Não vira e-mail comum (não passa pela análise) nem é descartado como newsletter.
+    assert not any(e.remetente == alerta.remetente for e in coleta.emails)
+    assert not any(d.remetente == alerta.remetente for d in coleta.descartados)
+    assert coleta.erros == []
+    fetches = [args[1] for comando, args in imap.comandos if comando == "FETCH"]
+    assert f"(BODY.PEEK[]<0.{email_reader.LIMITE_BYTES_VAGAS}>)" in fetches
+
+
+def test_vagas_desligadas_mantem_linkedin_descartado(monkeypatch):
+    coleta, _ = rodar_com_vagas(monkeypatch, ["linkedin_06.eml"], {"enabled": False, "fontes": CFG_VAGAS["fontes"]})
+    assert coleta.alertas_vagas == []
+    assert "automático" in {d.motivo for d in coleta.descartados if d.remetente == "jobalerts-noreply@linkedin.com"}
+
+
+def test_alerta_sem_vaga_reconhecida_vira_aviso(monkeypatch):
+    coleta, _ = rodar_com_vagas(monkeypatch, ["linkedin_formato_novo.eml"])
+    assert coleta.alertas_vagas == []
+    assert len(coleta.erros) == 1 and "formato mudou" in coleta.erros[0]

@@ -1,4 +1,4 @@
-"""SQLite: tarefas, e-mails vistos, histórico de movimentos, notas, snapshots e execuções.
+"""SQLite: tarefas, e-mails vistos, vagas, histórico de movimentos, notas, snapshots e execuções.
 
 Datas são gravadas como texto ISO 8601 com fuso (ex.: 2026-10-29T07:00:00-03:00).
 """
@@ -6,7 +6,29 @@ Datas são gravadas como texto ISO 8601 com fuso (ex.: 2026-10-29T07:00:00-03:00
 import sqlite3
 from pathlib import Path
 
-VERSAO_SCHEMA = 2
+VERSAO_SCHEMA = 3
+
+SCHEMA_VAGAS = """-- Vagas de emprego tiradas dos alertas (LinkedIn); uma linha por vaga, sem repetir.
+CREATE TABLE vagas (
+    numero       INTEGER PRIMARY KEY AUTOINCREMENT,  -- o "v31" dos comandos
+    linkedin_id  TEXT NOT NULL UNIQUE,               -- id em /jobs/view/<id>; base da deduplicação
+    titulo       TEXT NOT NULL,
+    empresa      TEXT,
+    local        TEXT,                                -- como veio no alerta (cidade, remoto, híbrido)
+    easy_apply   INTEGER NOT NULL DEFAULT 0,
+    link         TEXT NOT NULL,
+    conta        TEXT NOT NULL,
+    message_id   TEXT NOT NULL,                       -- primeiro alerta que trouxe a vaga
+    recebida_em  TEXT NOT NULL,
+    nota         INTEGER CHECK (nota BETWEEN 0 AND 10),  -- NULL = ainda sem análise
+    provedor     TEXT,                                -- ollama | claude | regras
+    status       TEXT NOT NULL DEFAULT 'nova'
+                 CHECK (status IN ('nova', 'filtrada', 'interesse', 'aplicada', 'descartada')),
+    motivo       TEXT,                                -- por que foi filtrada (pré-filtro)
+    tarefa_id    INTEGER REFERENCES tarefas (id)      -- criada pelo /aplicar
+);
+CREATE INDEX idx_vagas_status ON vagas (status, recebida_em);
+"""
 
 SCHEMA = """
 CREATE TABLE tarefas (
@@ -46,6 +68,7 @@ CREATE TABLE emails (
 );
 CREATE INDEX idx_emails_conversa ON emails (conversa);
 
+""" + SCHEMA_VAGAS + """
 CREATE TABLE movimentos (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     tarefa_id   INTEGER NOT NULL REFERENCES tarefas (id),
@@ -104,6 +127,7 @@ ALTER TABLE emails ADD COLUMN categoria TEXT;
 ALTER TABLE emails ADD COLUMN titulo TEXT;
 ALTER TABLE emails ADD COLUMN aderencia INTEGER NOT NULL DEFAULT 0;
 """,
+    3: SCHEMA_VAGAS,
 }
 
 

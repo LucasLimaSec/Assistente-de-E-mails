@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from src import kanban
+from src import vagas as vagas_db
 from src.ai_analyzer import ResultadoAnalise, analisar, montar_contexto
 from src.email_reader import Coleta, coletar
 
@@ -17,6 +18,7 @@ class ResultadoFluxo:
     ja_vistos: int = 0
     anexados: int = 0
     para_ia: int = 0
+    vagas: vagas_db.ResultadoVagas = field(default_factory=vagas_db.ResultadoVagas)
     erros: list[str] = field(default_factory=list)
 
 
@@ -27,6 +29,8 @@ def atualizar_quadro(cfg: dict, conn: sqlite3.Connection, inicio: datetime, agor
     try:
         coleta = coletar_fn(cfg, inicio, agora)
         resumo = kanban.Resumo.vazio()
+        # Alertas de vagas não passam pela análise de e-mails: cada vaga vira uma linha em `vagas`.
+        resultado_vagas = vagas_db.registrar(conn, coleta.alertas_vagas, cfg)
 
         novos, conhecidos, vistos = kanban.separar(conn, coleta.emails)
         for e, tarefa_id in conhecidos:
@@ -42,7 +46,7 @@ def atualizar_quadro(cfg: dict, conn: sqlite3.Connection, inicio: datetime, agor
         kanban.registrar_enviados(conn, coleta.enviados, agora, resumo)
 
         resultado = ResultadoFluxo(coleta, analise, resumo, ja_vistos=vistos, anexados=len(conhecidos),
-                                   para_ia=len(novos), erros=list(coleta.erros) + (analise.erros if analise else []))
+                                   para_ia=len(novos), vagas=resultado_vagas, erros=list(coleta.erros) + (analise.erros if analise else []))
         _terminar_execucao(conn, execucao, datetime.now(agora.tzinfo), "ok", analise,
                            "; ".join(resultado.erros) or None)
         return resultado

@@ -16,9 +16,13 @@ from email.message import EmailMessage
 from email.utils import parseaddr
 from html.parser import HTMLParser
 
+from src import linkedin
+
 TIMEOUT = 30
 # Em mensagens com anexo o texto vem antes dos anexos; o resto não é baixado.
 LIMITE_BYTES = 300_000
+# Alertas de vagas têm HTML pesado (~150 KB, mais com a codificação); cortar perderia as últimas vagas.
+LIMITE_BYTES_VAGAS = 1_000_000
 LOTE_FETCH = 100
 CATEGORIAS_GMAIL_IGNORADAS = "category:promotions OR category:social OR category:forums"
 MESES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -80,10 +84,22 @@ class Enviado:
 
 
 @dataclass
+class AlertaVagas:
+    """Alerta de vagas (vagas.fontes): não passa pela análise de e-mails; cada vaga vira uma linha."""
+    conta: str
+    message_id: str
+    remetente: str
+    assunto: str
+    data: datetime
+    vagas: list[linkedin.Vaga]
+
+
+@dataclass
 class Coleta:
     emails: list[Email] = field(default_factory=list)
     descartados: list[Descartado] = field(default_factory=list)
     enviados: list[Enviado] = field(default_factory=list)
+    alertas_vagas: list[AlertaVagas] = field(default_factory=list)
     erros: list[str] = field(default_factory=list)
 
 
@@ -106,7 +122,14 @@ def coletar(cfg: dict, inicio: datetime, fim: datetime) -> Coleta:
             coleta.erros.append(f"[{nome}] {e}")
     coleta.emails.sort(key=lambda e: e.data)
     coleta.enviados.sort(key=lambda e: e.data)
+    coleta.alertas_vagas.sort(key=lambda a: a.data)
     return coleta
+
+
+def fontes_vagas(cfg: dict) -> list[str]:
+    """Remetentes dos alertas de vagas; vazio com vagas.enabled desligado (aí o LinkedIn segue descartado)."""
+    vagas = cfg.get("vagas") or {}
+    return list(vagas.get("fontes") or []) if vagas.get("enabled") else []
 
 
 def coletar_conta(conta: dict, endereco: str, senha: str, inicio: datetime, fim: datetime,
@@ -114,7 +137,8 @@ def coletar_conta(conta: dict, endereco: str, senha: str, inicio: datetime, fim:
     filtros = dict(cfg.get("filtros") or {})
     # Sites de oportunidades também nunca são filtrados.
     fontes = (cfg.get("oportunidades") or {}).get("fontes", [])
-    filtros["incluir_sempre"] = list(filtros.get("incluir_sempre", [])) + list(fontes)
+    vagas = fontes_vagas(cfg)
+    filtros["incluir_sempre"] = list(filtros.get("incluir_sempre", [])) + list(fontes) + vagas
     max_chars = cfg["privacidade"]["max_caracteres_corpo"]
 
     imap = (conectar or imaplib.IMAP4_SSL)(conta["servidor"], conta["porta"], timeout=TIMEOUT)
@@ -131,7 +155,7 @@ def coletar_conta(conta: dict, endereco: str, senha: str, inicio: datetime, fim:
         if "X-GM-EXT-1" in imap.capabilities:
             promocoes = set(buscar(imap, "X-GM-RAW", f'"{CATEGORIAS_GMAIL_IGNORADAS}"', "SINCE", desde))
 
-        manter = {}
+        manter, alertas = {}, {}
         for uid, recebido, bruto in baixar(imap, uids, "(INTERNALDATE BODY.PEEK[HEADER])"):
             if not inicio <= recebido < fim:
                 continue
@@ -141,12 +165,24 @@ def coletar_conta(conta: dict, endereco: str, senha: str, inicio: datetime, fim:
             motivo = motivo_descarte(cabecalho, remetente, endereco, filtros, uid in promocoes)
             if motivo:
                 coleta.descartados.append(Descartado(conta["nome"], remetente, assunto, recebido, motivo))
+            elif vagas and corresponde(remetente, vagas):
+                alertas[uid] = recebido
             else:
                 manter[uid] = recebido
 
         for uid, _, bruto in baixar(imap, list(manter), f"(BODY.PEEK[]<0.{LIMITE_BYTES}>)"):
             msg = email.message_from_bytes(bruto, policy=policy.default)
             coleta.emails.append(montar_email(msg, conta["nome"], uid, manter[uid], filtros, max_chars))
+
+        for uid, _, bruto in baixar(imap, list(alertas), f"(BODY.PEEK[]<0.{LIMITE_BYTES_VAGAS}>)"):
+            msg = email.message_from_bytes(bruto, policy=policy.default)
+            alerta = montar_alerta(msg, conta["nome"], uid, alertas[uid])
+            if alerta.vagas:
+                coleta.alertas_vagas.append(alerta)
+            else:
+                # Não é gravado: depois de corrigir o parser, --atualizar-quadro --horas N relê o alerta.
+                coleta.erros.append(f"[{conta['nome']}] alerta de vagas sem nenhuma vaga reconhecida "
+                                    f"(o formato mudou?): {alerta.assunto}")
 
         # Enviados: um erro aqui não descarta a caixa de entrada já lida.
         try:
@@ -346,6 +382,13 @@ def montar_email(msg: EmailMessage, conta: str, uid: str, recebido: datetime,
         corpo=limpar_corpo(recortar_aviso(extrair_texto(msg), remetente), max_chars),
         vip=corresponde(remetente, filtros.get("vip", [])),
     )
+
+
+def montar_alerta(msg: EmailMessage, conta: str, uid: str, recebido: datetime) -> AlertaVagas:
+    _, remetente = remetente_de(msg)
+    message_id = str(msg.get("Message-ID", "")).strip() or f"<sem-id-{uid}@{conta}>"
+    return AlertaVagas(conta=conta, message_id=message_id, remetente=remetente, assunto=assunto_de(msg),
+                       data=recebido, vagas=linkedin.extrair_vagas(msg))
 
 
 def raiz_conversa(msg: EmailMessage, message_id: str) -> str:

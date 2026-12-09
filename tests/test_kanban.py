@@ -308,6 +308,28 @@ def test_fluxo_grava_e_nao_reanalisa(conn):
     assert [tuple(x) for x in execucoes] == [("ok", 100), ("ok", 0)]
 
 
+def test_fluxo_grava_vagas_sem_passar_pela_ia(conn):
+    from src.email_reader import AlertaVagas
+    from src.linkedin import Vaga
+
+    alerta = AlertaVagas("pessoal", "<alerta-1@linkedin.example>", "jobalerts-noreply@linkedin.com", "Vagas",
+                         SEG, [Vaga("10", "Analista Jr", "Banco X", "Remoto", False),
+                               Vaga("11", "Analista Sênior", "Banco Y", "Remoto", True)])
+    coleta = Coleta(alertas_vagas=[alerta])
+    cfg = {**CFG, "vagas": {"pre_filtro": {"excluir_titulo": ["sênior"]}}}
+
+    def analisar_falso(*a, **k):
+        raise AssertionError("alerta de vagas não vai para a análise de e-mails")
+
+    r = atualizar_quadro(cfg, conn, SEG - timedelta(days=1), SEG, coletar_fn=lambda *a: coleta,
+                         analisar_fn=analisar_falso)
+    assert (r.vagas.alertas, r.vagas.novas, r.vagas.filtradas, r.para_ia) == (1, 1, 1, 0)
+    r = atualizar_quadro(cfg, conn, SEG - timedelta(days=1), SEG, coletar_fn=lambda *a: coleta,
+                         analisar_fn=analisar_falso)
+    assert r.vagas.alertas == 0
+    assert conn.execute("SELECT COUNT(*) FROM vagas").fetchone()[0] == 2
+
+
 def test_fluxo_registra_falha(conn):
     def quebra(*a):
         raise RuntimeError("caiu")
@@ -322,7 +344,7 @@ def test_fluxo_registra_falha(conn):
 def test_migra_banco_da_versao_1(tmp_path):
     caminho = tmp_path / "v1.db"
     antigo = sqlite3.connect(caminho)
-    antigo.executescript(storage.SCHEMA.replace(
+    antigo.executescript(storage.SCHEMA.replace(storage.SCHEMA_VAGAS, "").replace(
         "    categoria   TEXT,               -- tarefa | oportunidade | informativo (resultado da análise)\n"
         "    titulo      TEXT,               -- título dado pela análise (oportunidades e informativos)\n"
         "    aderencia   INTEGER NOT NULL DEFAULT 0,\n", ""))
@@ -336,4 +358,5 @@ def test_migra_banco_da_versao_1(tmp_path):
     assert {"categoria", "titulo", "aderencia"} <= colunas
     assert conn.execute("PRAGMA user_version").fetchone()[0] == storage.VERSAO_SCHEMA
     assert conn.execute("SELECT texto FROM notas").fetchone()[0] == "mantida"
+    assert "vagas" in storage.tabelas(conn)
     conn.close()

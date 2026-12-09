@@ -11,7 +11,7 @@ import telegram
 import telegram.error
 
 from src import storage
-from src.config import caminho_banco, perfil, validar_config
+from src.config import caminho_banco, perfil, perfil_vagas, validar_config
 from src.email_reader import pasta_enviados
 from src.llm import criar_provedor
 
@@ -34,6 +34,8 @@ def verificar_tudo(cfg: dict) -> list[Resultado]:
     resultados = [Resultado("Config", True, "config.yaml válido"), verificar_banco(cfg)]
     resultados += verificar_ia(cfg)
     resultados.append(verificar_perfil(cfg))
+    if (cfg.get("vagas") or {}).get("enabled"):
+        resultados.append(verificar_vagas(cfg))
     resultados.append(verificar_telegram())
     for conta in cfg["contas"]:
         resultados.append(verificar_conta(conta))
@@ -81,6 +83,19 @@ def verificar_perfil(cfg: dict) -> Resultado:
     if not texto:
         return Resultado("Perfil", False, f"{variavel} vazio no .env; as oportunidades ficam sem ordem de aderência")
     return Resultado("Perfil", True, f"{len(texto)} caracteres")
+
+
+def verificar_vagas(cfg: dict) -> Resultado:
+    vagas = cfg["vagas"]
+    variavel = vagas.get("perfil_env", "PERFIL_VAGAS")
+    fontes = ", ".join(vagas.get("fontes") or [])
+    proprio = bool(os.environ.get(variavel, "").strip()) if variavel else False
+    texto = perfil_vagas(cfg)
+    if not texto:
+        return Resultado("Vagas", False, f"{variavel} e o perfil de oportunidades vazios no .env; "
+                                         f"as vagas ficam sem nota de aderência (fontes: {fontes})")
+    origem = variavel if proprio else "perfil de oportunidades (PERFIL_VAGAS vazio)"
+    return Resultado("Vagas", True, f"perfil de vagas: {len(texto)} caracteres de {origem}; fontes: {fontes}")
 
 
 def verificar_anthropic(modelo: str) -> Resultado:
