@@ -45,9 +45,13 @@ vagas:
   dias_validade: 14               # /vagas mostra as dos últimos N dias
   lote: 10                        # vagas por chamada à IA (só título, empresa e local)
   pre_filtro:                     # descartadas sem passar pela IA
-    excluir_titulo: []            # ex.: ["estágio", "sênior"]
+    excluir_titulo:               # parte do título, sem diferença de maiúsculas
+      - "sênior"
+      - "senior"
+      - "especialista"
+      - "coordenador"
     excluir_empresas: []          # ex.: o empregador atual
-    locais: []                    # vazio = qualquer local; ex.: ["São Paulo", "Remoto"]
+    locais: []                    # vazio = qualquer local (presencial, híbrido ou remoto)
 
 kanban:
   dias_para_atraso: 3             # dias úteis parada em A Fazer
