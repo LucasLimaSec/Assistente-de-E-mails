@@ -11,6 +11,7 @@ from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from src import agenda, fluxo, kanban, report, resumo, storage, telegram_bot
+from src import vagas as vagas_db
 from src.config import DIAS_SEMANA, caminho_banco
 from src.janela import inicio_janela
 
@@ -104,13 +105,20 @@ def relatorio_diario(cfg: dict, agora: datetime, *, horas: int | None = None, dr
                 agenda_feita, agenda_hoje = agenda.feitos_e_hoje(cfg, ultimo_relatorio, agora)
             except agenda.ErroAgenda as e:
                 avisos.append(f"Google Agenda: {e}")
+        cfg_vagas = cfg.get("vagas") or {}
+        vagas, vagas_novas = [], 0
+        if cfg_vagas.get("enabled"):
+            melhores, vagas_novas = vagas_db.do_relatorio(conn, inicio, cfg_vagas.get("nota_minima", 5))
+            vagas = [report.Vaga(v.numero, v.titulo, v.empresa, v.local, v.link, v.nota, v.easy_apply)
+                     for v in melhores]
         dados = report.DadosRelatorio(
             agora=agora, desde=ultimo_relatorio, colunas=colunas,
             oportunidades=[report.Oportunidade(t, a) for t, a in kanban.oportunidades(conn, inicio)],
-            avisos=avisos, marcar_conta=len(cfg["contas"]) > 1,
+            vagas=vagas, vagas_novas=vagas_novas, avisos=avisos, marcar_conta=len(cfg["contas"]) > 1,
             notas=kanban.notas_desde(conn, ultimo_relatorio), agenda_feita=agenda_feita, agenda_hoje=agenda_hoje)
         texto = report.montar(dados, cfg["kanban"]["max_itens_por_coluna"],
-                              (cfg.get("oportunidades") or {}).get("max_no_relatorio", 5))
+                              (cfg.get("oportunidades") or {}).get("max_no_relatorio", 5),
+                              cfg_vagas.get("max_no_relatorio", 5))
         if dry_run:
             return Relatorio(texto, 0, r)
         mensagens = telegram_bot.enviar(texto)

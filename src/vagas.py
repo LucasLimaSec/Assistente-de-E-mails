@@ -122,13 +122,17 @@ def listar(conn: sqlite3.Connection, desde: datetime | None = None,
            status: tuple[str, ...] = ("nova", "interesse")) -> list[VagaSalva]:
     """Vagas recebidas desde a data, das melhores notas para as piores (sem nota por último)."""
     marcadores = ", ".join("?" * len(status))
-    sql = f"SELECT * FROM vagas WHERE status IN ({marcadores})"
-    parametros: list = list(status)
-    if desde is not None:
-        sql += " AND recebida_em >= ?"
-        parametros.append(desde.isoformat())
-    sql += " ORDER BY nota IS NULL, nota DESC, recebida_em DESC, numero DESC"
-    return [_vaga(l) for l in conn.execute(sql, parametros)]
+    sql = (f"SELECT * FROM vagas WHERE status IN ({marcadores}) "
+           "ORDER BY nota IS NULL, nota DESC, recebida_em DESC, numero DESC")
+    vagas = [_vaga(l) for l in conn.execute(sql, list(status))]
+    # Datas podem ter fusos diferentes (INTERNALDATE de cada conta): a comparação é feita em Python.
+    return [v for v in vagas if desde is None or v.recebida_em >= desde]
+
+
+def do_relatorio(conn: sqlite3.Connection, desde: datetime, nota_minima: int) -> tuple[list[VagaSalva], int]:
+    """(vagas novas da janela com nota >= nota_minima, total de vagas novas da janela)."""
+    novas = listar(conn, desde, status=("nova",))
+    return [v for v in novas if v.nota is not None and v.nota >= nota_minima], len(novas)
 
 
 def sem_nota(conn: sqlite3.Connection) -> list[VagaSalva]:

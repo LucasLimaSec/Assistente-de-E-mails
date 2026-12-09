@@ -2,7 +2,7 @@
 
 Uma secretária no Telegram: todo dia de manhã ela lê seus e-mails, cruza com o que você fez no dia anterior e envia um quadro Kanban curto dizendo o que responder, o que realizar e o que ficou pendente.
 
-> **Status:** em desenvolvimento. A Fase 1 (base, banco e verificação das chaves) está pronta; as demais estão no [roteiro](#roteiro).
+> **Status:** em uso no servidor. As Fases 1 a 7 estão prontas; a Fase 9 (vagas do LinkedIn) está em andamento e o resto está no [roteiro](#roteiro).
 
 ## Sumário
 
@@ -194,7 +194,7 @@ docker compose run --rm assistente-email python main.py --relatorio --dry-run
 docker compose run --rm assistente-email python main.py --relatorio
 ```
 
-O relatório traz o resumo no topo, o que foi feito desde o último relatório, as colunas do quadro (até `kanban.max_itens_por_coluna` itens cada, o resto como "+N"), as oportunidades por aderência, o foco do dia e avisos de falha. Na Fase 7 ele passa a sair sozinho às 08:00.
+O relatório traz o resumo no topo, o que foi feito desde o último relatório, as colunas do quadro (até `kanban.max_itens_por_coluna` itens cada, o resto como "+N"), as oportunidades por aderência, as vagas do LinkedIn com a melhor nota (`vagas.max_no_relatorio`, só as com nota a partir de `vagas.nota_minima`, título com link para a vaga), o foco do dia e avisos de falha. Ele sai sozinho às 08:00 (veja o passo 10).
 
 ### 9. Conversar com o bot
 
@@ -202,7 +202,7 @@ O relatório traz o resumo no topo, o que foi feito desde o último relatório, 
 # Só o bot, sem os horários (para testes; pare o serviço antes: dois bots com o mesmo token entram em conflito)
 docker compose run --rm assistente-email python main.py --bot
 
-# Resumo da semana (sábado às 17:00 a partir da Fase 7)
+# Resumo da semana (sai sozinho no sábado às 17:00)
 docker compose run --rm assistente-email python main.py --resumo-semanal --dry-run
 ```
 
@@ -326,9 +326,9 @@ O plano completo, as decisões e as convenções do projeto estão no [`CLAUDE.m
 - [x] **Fase 4 – Kanban**: mover, deduplicar e marcar atraso
 - [x] **Fase 5 – Telegram (envio)**: relatório diário
 - [x] **Fase 6 – Telegram (comandos)**: `/feito`, `/nova`, `/quadro`, `/rascunho`, notas, agenda e resumo semanal
-- [ ] **Fase 7 – Agendamento**: execução automática, logs e aviso de falha
+- [x] **Fase 7 – Agendamento**: execução automática, logs e aviso de falha
 - [ ] **Fase 8 – Extras**: IA no PC de mesa e resumo em áudio
-- [ ] **Fase 9 – Vagas do LinkedIn**: alertas de vagas no relatório, com nota, `/vagas`, `/aplicar` e `/descartar` (em andamento: config, banco v3, leitura dos alertas e nota da IA prontos)
+- [ ] **Fase 9 – Vagas do LinkedIn**: alertas de vagas no relatório, com nota, `/vagas`, `/aplicar` e `/descartar` (em andamento: config, banco v3, leitura dos alertas, nota da IA e seção no relatório prontos)
 
 ## Licença
 
