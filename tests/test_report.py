@@ -12,6 +12,7 @@ from src.report import DadosRelatorio, Oportunidade
 from tests.test_kanban import analise, email_
 
 BRT = timezone(timedelta(hours=-3))
+ATUALIZAR_REAL = fluxo.atualizar_quadro     # antes de qualquer fixture trocar pelo falso
 QUA = datetime(2026, 10, 28, 8, 0, tzinfo=BRT)
 
 
@@ -218,3 +219,78 @@ def test_relatorio_envia_grava_e_guarda_retrato(ambiente, bot):
     conn = storage.conectar(ambiente / "data" / "assistente.db")
     assert conn.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0] == 1
     conn.close()
+
+
+# --- vagas --------------------------------------------------------------------------------------
+
+def vaga(n, nota, titulo=None, easy=False):
+    return report.Vaga(n, titulo or f"Analista de Segurança {n}", "Banco X", "São Paulo, SP (Híbrido)",
+                       f"https://www.linkedin.com/jobs/view/{4000 + n}/", nota, easy)
+
+
+def test_secao_de_vagas_no_formato_do_plano():
+    vagas = [vaga(31, 9), vaga(28, 8, easy=True), vaga(30, 6)]
+    texto = report.montar(DadosRelatorio(QUA, QUA, colunas(), vagas=vagas, vagas_novas=7), max_vagas=5)
+    assert texto.split("\n")[1].endswith("7 vagas novas")
+    assert ("<b>🎯 VAGAS (7 novas)</b>\n"
+            'v31 · 9/10 <a href="https://www.linkedin.com/jobs/view/4031/">Analista de Segurança 31</a>'
+            " – Banco X · São Paulo, SP (Híbrido)\n"
+            'v28 · 8/10 <a href="https://www.linkedin.com/jobs/view/4028/">Analista de Segurança 28</a>'
+            " – Banco X · São Paulo, SP (Híbrido) ⚡\n") in texto
+    assert "+4 vagas" in texto
+    # Depois das oportunidades e antes do foco do dia.
+    assert texto.index("🎯 VAGAS") < texto.index("Comandos")
+
+
+def test_vagas_limitadas_e_sem_nota_alta():
+    vagas = [vaga(i, 9) for i in range(1, 9)]
+    texto = report.montar(DadosRelatorio(QUA, QUA, colunas(), vagas=vagas, vagas_novas=8), max_vagas=5)
+    assert "v5 " in texto and "v6 " not in texto and "+3 vagas" in texto
+    texto = report.montar(DadosRelatorio(QUA, QUA, colunas(), vagas=[], vagas_novas=1))
+    assert "🎯 VAGAS (1 nova)</b>\nNenhuma com nota alta hoje.\n+1 vaga" in texto and "1 vaga nova" in texto
+    assert "🎯" not in report.montar(DadosRelatorio(QUA, QUA, colunas()))
+
+
+def test_vaga_com_html_no_titulo_nao_quebra_o_link():
+    v = report.Vaga(1, 'Dev <b>"Sr"</b> & Cia', "A&B <Ltda>", "", 'https://x.example/?a=1&b="2"', 7)
+    linha = report._linha_vaga(v)
+    assert linha == ('v1 · 7/10 <a href="https://x.example/?a=1&amp;b=&quot;2&quot;">'
+                     "Dev &lt;b&gt;&quot;Sr&quot;&lt;/b&gt; &amp; Cia</a> – A&amp;B &lt;Ltda&gt;")
+
+
+def test_dividir_nao_corta_link_de_vaga():
+    vagas = [vaga(i, 9, titulo="Analista " * 8) for i in range(1, 41)]
+    texto = report.montar(DadosRelatorio(QUA, QUA, colunas(), vagas=vagas, vagas_novas=40), max_vagas=40)
+    partes = report.dividir(texto, limite=1000)
+    assert len(partes) > 1
+    for parte in partes:
+        assert len(parte) <= 1000
+        assert parte.count("<a href=") == parte.count("</a>")
+
+
+def test_relatorio_mostra_vagas_dos_alertas(ambiente, bot, capsys, monkeypatch):
+    import email as email_lib
+    from email import policy
+
+    from src.email_reader import montar_alerta
+
+    fixtures = Path(__file__).parent / "fixtures"
+    agora = datetime.now(timezone.utc).astimezone()
+    msg = email_lib.message_from_bytes((fixtures / "linkedin_08.eml").read_bytes(), policy=policy.default)
+    alerta = montar_alerta(msg, "pessoal", "1", agora - timedelta(hours=1))
+
+    def pontuar_falso(vagas, cfg, prazo_limite=None):
+        # Red Team e SOC com nota alta; o resto abaixo da nota mínima (5).
+        notas = [(9 if "Red Team" in v.titulo else 7 if "SOC" in v.titulo else 2, "ollama") for v in vagas]
+        return fluxo.ResultadoNotas(notas=notas)
+
+    monkeypatch.setattr(fluxo, "atualizar_quadro", lambda cfg, conn, inicio, agora_, **kw: ATUALIZAR_REAL(
+        cfg, conn, inicio, agora_, coletar_fn=lambda *a: Coleta(alertas_vagas=[alerta]),
+        analisar_fn=lambda *a, **k: None, pontuar_fn=pontuar_falso))
+    assert main.relatorio(str(ambiente / "config.yaml"), 24, None, dry_run=True) == 0
+    saida = capsys.readouterr().out
+    assert "🎯 VAGAS (6 novas)" in saida
+    linhas = [l for l in saida.splitlines() if l.startswith("v") and "/10 " in l]
+    assert [l.split(" · ")[1][:4] for l in linhas] == ["9/10", "9/10", "7/10"]
+    assert "Cyber Security Analyst – Red Team (Pleno)</a> – Hotmart · São Paulo, SP (Híbrido)" in saida
+    assert "+3 vagas" in saida

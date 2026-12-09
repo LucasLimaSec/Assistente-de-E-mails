@@ -21,11 +21,24 @@ class Oportunidade:
 
 
 @dataclass
+class Vaga:
+    numero: int
+    titulo: str
+    empresa: str
+    local: str
+    link: str
+    nota: int
+    easy_apply: bool = False
+
+
+@dataclass
 class DadosRelatorio:
     agora: datetime
     desde: datetime                       # início da janela (relatório do último dia útil)
     colunas: dict[str, list[Tarefa]]
     oportunidades: list[Oportunidade] = field(default_factory=list)
+    vagas: list[Vaga] = field(default_factory=list)   # novas da janela com nota mínima, da maior nota
+    vagas_novas: int = 0                  # todas as vagas novas da janela (inclusive as de nota baixa)
     avisos: list[str] = field(default_factory=list)
     marcar_conta: bool = False            # com mais de uma conta, cada item mostra a conta
     notas: list[str] = field(default_factory=list)            # notas livres mandadas ao bot
@@ -34,7 +47,7 @@ class DadosRelatorio:
     comandos: bool = True                 # linha de comandos no fim
 
 
-def montar(dados: DadosRelatorio, max_itens: int = 5, max_oportunidades: int = 5) -> str:
+def montar(dados: DadosRelatorio, max_itens: int = 5, max_oportunidades: int = 5, max_vagas: int = 5) -> str:
     hoje = dados.agora.date()
     partes = [_cabecalho(dados)]
 
@@ -65,6 +78,9 @@ def montar(dados: DadosRelatorio, max_itens: int = 5, max_oportunidades: int = 5
         linhas = [f"• {o.aderencia}/10 {escape(o.titulo)}"
                   for o in sorted(dados.oportunidades, key=lambda o: -o.aderencia)]
         partes.append(_secao("💼 OPORTUNIDADES", linhas, max_oportunidades, "oportunidade(s)"))
+
+    if dados.vagas_novas:
+        partes.append(_secao_vagas(dados, max_vagas))
 
     foco = foco_do_dia(a_fazer + dados.colunas["em_andamento"], hoje)
     if foco:
@@ -113,8 +129,30 @@ def _cabecalho(dados: DadosRelatorio) -> str:
     atrasadas = sum(t.atrasada for t in dados.colunas["a_fazer"])
     if atrasadas:
         contagem.append(f"{atrasadas} atrasada{'s' if atrasadas > 1 else ''}")
+    if dados.vagas_novas:
+        contagem.append(f"{dados.vagas_novas} vaga{'s' if dados.vagas_novas > 1 else ''} "
+                        f"nova{'s' if dados.vagas_novas > 1 else ''}")
     linha = " · ".join(contagem) or "Quadro em dia"
     return f"☀️ <b>Bom dia! {DIAS[hoje.weekday()]}, {hoje:%d/%m}</b>\n{linha}"
+
+
+def _secao_vagas(dados: DadosRelatorio, maximo: int) -> str:
+    """Melhores vagas com o título como link; as de nota baixa só entram na contagem do "+N"."""
+    n = dados.vagas_novas
+    titulo = f"🎯 VAGAS ({n} nova{'s' if n > 1 else ''})"
+    linhas = [_linha_vaga(v) for v in dados.vagas[:maximo]]
+    resto = n - len(linhas)
+    if not linhas:
+        linhas.append("Nenhuma com nota alta hoje.")
+    if resto > 0:
+        linhas.append(f"+{resto} vaga{'s' if resto > 1 else ''}")
+    return f"<b>{titulo}</b>\n" + "\n".join(linhas)
+
+
+def _linha_vaga(v: Vaga) -> str:
+    link = f'<a href="{escape(v.link, quote=True)}">{escape(v.titulo)}</a>'
+    detalhe = " · ".join(escape(x) for x in (v.empresa, v.local) if x)
+    return f"v{v.numero} · {v.nota}/10 {link}" + (f" – {detalhe}" if detalhe else "") + (" ⚡" if v.easy_apply else "")
 
 
 def _secao(titulo: str, linhas: list[str], maximo: int, nome_resto: str = "tarefa(s)") -> str:
